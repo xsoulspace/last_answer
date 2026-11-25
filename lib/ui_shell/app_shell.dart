@@ -64,6 +64,7 @@ import 'package:lastanswer/ui_chat/brain_provider_picker.dart';
 import 'package:lastanswer/ui_chat/channel_members_ui.dart';
 import 'package:lastanswer/ui_documents/agent_doc_surface.dart';
 import 'package:lastanswer/ui_models/agent_config/agent_config_persistence.dart';
+import 'package:lastanswer/ui_models/agent_config/agent_platform_config.dart';
 import 'package:lastanswer/ui_settings/ui_settings.dart';
 import 'package:lastanswer/ui_shell/action_bar.dart';
 import 'package:lastanswer/ui_shell/center_tabs.dart';
@@ -440,6 +441,45 @@ class _AppShellState extends State<AppShell> {
           command: choice.command,
           arguments: choice.arguments,
           environment: environment,
+          agentId: modelId,
+          readSessionChoices: () {
+            final saved = _acpConfigStore?.config.sessionOptions[modelId];
+            return (
+              mode: saved?.mode ?? '',
+              config: saved?.config ?? const <String, String>{},
+            );
+          },
+          onSessionSurface: (final surface) {
+            final store = _acpConfigStore;
+            if (store == null) return;
+            unawaited(
+              store.rememberSessionSurface(
+                modelId,
+                AcpSessionPreference(
+                  currentModeId: surface.currentModeId,
+                  modes: [
+                    for (final mode in surface.modes)
+                      AcpAdvertisedMode(id: mode.id, name: mode.name),
+                  ],
+                  options: [
+                    for (final option in surface.options)
+                      AcpAdvertisedOption(
+                        id: option.id,
+                        name: option.name,
+                        currentValue: option.currentValue,
+                        choices: [
+                          for (final choice in option.choices)
+                            AcpAdvertisedChoice(
+                              value: choice.value,
+                              name: choice.name,
+                            ),
+                        ],
+                      ),
+                  ],
+                ),
+              ),
+            );
+          },
         ),
       ),
       world: world,

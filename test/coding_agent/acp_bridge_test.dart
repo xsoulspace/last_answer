@@ -13,6 +13,9 @@ import 'package:headless_core/headless_core.dart';
 import 'package:lastanswer/data_agents/acp/acp_actor_bridge.dart';
 import 'package:lastanswer/data_agents/acp/acp_bridge_registry.dart';
 import 'package:lastanswer/data_agents/acp/acp_bridge_transport.dart';
+import 'package:lastanswer/data_agents/acp/acp_live_turn.dart';
+import 'package:lastanswer/data_agents/acp/acp_shot_session.dart';
+import 'package:lastanswer/data_agents/acp/acp_turn_claim.dart';
 import 'package:lastanswer/data_journal/realm_chat_service.dart';
 import 'package:lastanswer/data_journal/realm_world.dart';
 
@@ -28,8 +31,12 @@ final class _ScriptedTransport implements AcpBridgeTransport {
 
   bool started = false;
   bool stopped = false;
+  int sessions = 0;
+  int resumes = 0;
   String? workingDirectory;
   Object? nextError;
+  Object? resumeError;
+  final Set<String> _ids = <String>{};
 
   void scriptReply(final List<AcpPromptUpdate> updates) => _script.add(updates);
 
@@ -46,12 +53,34 @@ final class _ScriptedTransport implements AcpBridgeTransport {
 
   @override
   Future<String> newSession(final String workingDirectory) {
+    sessions++;
     this.workingDirectory = workingDirectory;
-    return Future<String>.value('scripted-session');
+    final id = 'scripted-session-$sessions';
+    _ids.add(id);
+    return Future<String>.value(id);
   }
 
   @override
-  Stream<AcpPromptUpdate> send(final String prompt) {
+  Future<String> resume(
+    final String sessionId, {
+    required final String workingDirectory,
+  }) {
+    resumes++;
+    this.workingDirectory = workingDirectory;
+    final error = resumeError;
+    if (error != null) return Future<String>.error(error);
+    _ids.add(sessionId);
+    return Future<String>.value(sessionId);
+  }
+
+  @override
+  Stream<AcpPromptUpdate> send(
+    final String prompt, {
+    required final String sessionId,
+  }) {
+    if (!_ids.contains(sessionId)) {
+      return Stream<AcpPromptUpdate>.error(StateError('acp_bridge_no_session'));
+    }
     prompts.add(prompt);
     final updates = _script.isEmpty
         ? const <AcpPromptUpdate>[]
@@ -60,9 +89,7 @@ final class _ScriptedTransport implements AcpBridgeTransport {
     nextError = null;
     final controller = StreamController<AcpPromptUpdate>();
     scheduleMicrotask(() {
-      for (final update in updates) {
-        controller.add(update);
-      }
+      updates.forEach(controller.add);
       if (error != null) controller.addError(error);
       unawaited(controller.close());
     });
@@ -86,6 +113,67 @@ final class _ScriptedTransport implements AcpBridgeTransport {
   Future<void> dispose() async {
     await _permissions.close();
   }
+}
+
+/// A transport whose prompt stream stays open until [closeTurn].
+final class _HeldTransport implements AcpBridgeTransport {
+  final List<String> prompts = <String>[];
+  final StreamController<AcpPromptUpdate> _updates =
+      StreamController<AcpPromptUpdate>();
+  final StreamController<AcpBridgePermissionRequest> _permissions =
+      StreamController<AcpBridgePermissionRequest>.broadcast();
+
+  bool started = false;
+  String? workingDirectory;
+  final Set<String> _ids = <String>{};
+
+  void add(final AcpPromptUpdate update) => _updates.add(update);
+
+  Future<void> closeTurn() => _updates.close();
+
+  @override
+  Future<void> start() {
+    started = true;
+    return Future<void>.value();
+  }
+
+  @override
+  Future<String> newSession(final String workingDirectory) {
+    this.workingDirectory = workingDirectory;
+    _ids.add('held-session');
+    return Future<String>.value('held-session');
+  }
+
+  @override
+  Future<String> resume(
+    final String sessionId, {
+    required final String workingDirectory,
+  }) {
+    this.workingDirectory = workingDirectory;
+    _ids.add(sessionId);
+    return Future<String>.value(sessionId);
+  }
+
+  @override
+  Stream<AcpPromptUpdate> send(
+    final String prompt, {
+    required final String sessionId,
+  }) {
+    prompts.add(prompt);
+    return _updates.stream;
+  }
+
+  @override
+  Stream<AcpBridgePermissionRequest> get permissionRequests =>
+      _permissions.stream;
+
+  @override
+  List<AcpBridgePermissionRequest> get pendingPermissions => const [];
+
+  @override
+  Future<void> stop() => Future<void>.value();
+
+  Future<void> dispose() => _permissions.close();
 }
 
 /// One hermetic room: a world, a service, the bridged agent actor, its
@@ -147,7 +235,7 @@ Future<_Room> _openRoom(final String label) async {
 
 AcpActorBridge _startBridge(
   final _Room room,
-  final _ScriptedTransport transport,
+  final AcpBridgeTransport transport,
 ) {
   final bridge = AcpActorBridge(
     actorId: room.bridgeActor.actorId,
@@ -196,6 +284,47 @@ Future<List<Map<String, Object?>>> _beatsUntil(
   }
 }
 
+Future<Map<String, Object?>> _storedBeat(
+  final _Room room,
+  final int number,
+) async {
+  final beats = await _beatsUntil(
+    room,
+    (final rows) => rows.any((final row) => row['beat'] == number),
+  );
+  return beats.firstWhere((final row) => row['beat'] == number);
+}
+
+Future<int> _replyFrom(
+  final _Room room,
+  final String actor,
+  final int parent,
+) async {
+  final beats = await _beatsUntil(
+    room,
+    (final rows) => rows.any(
+      (final row) => row['author'] == actor && row['replyTo'] == parent,
+    ),
+  );
+  final reply = beats.firstWhere(
+    (final row) => row['author'] == actor && row['replyTo'] == parent,
+  );
+  return reply['beat']! as int;
+}
+
+String _spoken(final String author, final String text) => '$author: $text';
+
+String _textReplyingTo(
+  final List<Map<String, Object?>> beats,
+  final String actor,
+  final int parent,
+) {
+  final reply = beats.firstWhere(
+    (final row) => row['author'] == actor && row['replyTo'] == parent,
+  );
+  return '${reply['text']}';
+}
+
 void main() {
   tearDown(AcpBridgeRegistry.debugReset);
 
@@ -219,7 +348,7 @@ void main() {
     await room.service.say('please greet');
 
     final beats = await _beatsUntil(room, (final b) => b.length >= 2);
-    expect(transport.prompts, <String>['please greet']);
+    expect(transport.prompts, <String>[_spoken(room.humanId, 'please greet')]);
     expect(transport.started, isTrue);
     expect(transport.workingDirectory, room.temp.path);
     expect(beats, hasLength(greaterThanOrEqualTo(2)));
@@ -228,7 +357,14 @@ void main() {
     expect((reply['addressedTo']! as List).cast<String>(), <String>[
       room.humanId,
     ]);
-    expect(reply['text'], 'Hello, world\n· tool: shell completed');
+    expect(reply['text'], 'Hello, world');
+    expect('${reply['text']}', isNot(contains('· tool:')));
+    final turn = acpTurnOf(reply['attachments'] as List? ?? const []);
+    expect(turn, isNotNull);
+    expect(turn!.prose, 'Hello, world');
+    final tool = turn.segments.whereType<AcpToolSegment>().single;
+    expect(tool.title, 'shell');
+    expect(tool.status, 'completed');
 
     // The bridge's OWN reply beat never re-prompts (no loop): after the
     // journal watch settles, exactly one prompt was sent.
@@ -372,30 +508,524 @@ void main() {
     expect(AcpBridgeRegistry.bridges.value, contains(bridge));
 
     await room.service.say('old history');
-    await Future<void>.delayed(const Duration(milliseconds: 300));
+    final stored = await _storedBeat(room, 1);
     expect(transport.prompts, isEmpty);
     expect(transport.started, isFalse);
 
-    await bridge.handleBeat(<String, Object?>{
-      'threadId': room.threadId,
-      'author': room.humanId,
-      'text': 'ping',
-      'addressedTo': <String>[room.bridgeActor.actorId],
-    });
+    await bridge.handleBeat(stored);
     final beats = await _beatsUntil(
       room,
       (final rows) =>
           rows.any((final beat) => '${beat['text'] ?? ''}'.contains('GATE-OK')),
     );
-    expect(transport.prompts, <String>['ping']);
+    expect(transport.prompts, <String>[_spoken(room.humanId, 'old history')]);
     expect(transport.workingDirectory, room.temp.path);
     final reply = beats.lastWhere(
       (final beat) => '${beat['author']}' == room.bridgeActor.actorId,
     );
     expect(reply['text'], 'GATE-OK');
+    expect(reply['replyTo'], 1);
+    expect(acpTurnOf(reply['attachments'] as List? ?? const []), isNull);
     expect((reply['addressedTo']! as List).cast<String>(), <String>[
       room.humanId,
     ]);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test(
+    'a held stream narrates thinking, then generating, then listening',
+    () async {
+      final room = await _openRoom('live');
+      addTearDown(room.dispose);
+      final transport = _HeldTransport();
+      addTearDown(transport.dispose);
+      final bridge = _startBridge(room, transport);
+      addTearDown(bridge.stop);
+      await _settle(() => bridge.cursorSeeded, reason: 'cursor seed');
+
+      final seen = <AcpNarrationState>[];
+      bridge.activity.addListener(() => seen.add(bridge.narration.state));
+
+      await room.service.say('please greet');
+      await _settle(
+        () => seen.contains(AcpNarrationState.thinking),
+        reason: 'thinking',
+      );
+      expect(bridge.liveTurn, isNull);
+
+      transport
+        ..add(const AcpPromptUpdate(signal: AcpThoughtSignal('looking')))
+        ..add(const AcpPromptUpdate(textDelta: 'Hel'));
+      await _settle(() => bridge.liveTurn != null, reason: 'live turn');
+      expect(seen, contains(AcpNarrationState.generating));
+      final live = bridge.liveTurn!;
+      expect(
+        live.segments.whereType<AcpThoughtSegment>().single.text,
+        'looking',
+      );
+      expect(live.segments.whereType<AcpMessageSegment>().single.text, 'Hel');
+
+      transport.add(const AcpPromptUpdate(textDelta: 'lo'));
+      await _settle(
+        () =>
+            bridge.liveTurn?.segments
+                .whereType<AcpMessageSegment>()
+                .single
+                .text ==
+            'Hello',
+        reason: 'grown message',
+      );
+      expect(
+        bridge.liveTurn!.segments.whereType<AcpThoughtSegment>(),
+        isNotEmpty,
+      );
+
+      await transport.closeTurn();
+      await _settle(
+        () => bridge.narration.state == AcpNarrationState.listening,
+        reason: 'listening',
+      );
+      expect(bridge.liveTurn, isNull);
+      final beats = await room.service.beatsFor(room.threadId);
+      final reply = beats.lastWhere(
+        (final beat) => '${beat['author']}' == room.bridgeActor.actorId,
+      );
+      expect(reply['text'], 'Hello');
+      final settled = acpTurnOf(reply['attachments'] as List? ?? const []);
+      expect(
+        settled!.segments.whereType<AcpThoughtSegment>().single.text,
+        'looking',
+      );
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test('two bridges open one session for one beat', () async {
+    final room = await _openRoom('one-session');
+    addTearDown(room.dispose);
+    final firstTransport = _ScriptedTransport();
+    final secondTransport = _ScriptedTransport();
+    addTearDown(firstTransport.dispose);
+    addTearDown(secondTransport.dispose);
+    firstTransport.scriptReply(const <AcpPromptUpdate>[
+      AcpPromptUpdate(textDelta: 'one'),
+    ]);
+    secondTransport.scriptReply(const <AcpPromptUpdate>[
+      AcpPromptUpdate(textDelta: 'two'),
+    ]);
+    final first = AcpActorBridge(
+      actorId: room.bridgeActor.actorId,
+      agentId: 'grok',
+      workingDirectory: room.temp.path,
+      transport: firstTransport,
+      world: room.world,
+      hostDriven: true,
+    );
+    final second = AcpActorBridge(
+      actorId: room.bridgeActor.actorId,
+      agentId: 'grok',
+      workingDirectory: room.temp.path,
+      transport: secondTransport,
+      world: room.world,
+      hostDriven: true,
+    );
+    addTearDown(first.stop);
+    addTearDown(second.stop);
+    first.arm();
+    second.arm();
+    expect(first.isRunning, isTrue);
+    expect(second.isRunning, isFalse);
+
+    final beat = <String, Object?>{
+      'threadId': room.threadId,
+      'beat': 1,
+      'author': room.humanId,
+      'text': 'ping',
+      'addressedTo': <String>[room.bridgeActor.actorId],
+    };
+    await second.handleBeat(beat);
+    await first.handleBeat(beat);
+
+    expect(secondTransport.sessions, 0);
+    expect(secondTransport.prompts, isEmpty);
+    expect(firstTransport.sessions, 1);
+    expect(firstTransport.prompts, <String>[_spoken(room.humanId, 'ping')]);
+    final beats = await room.service.beatsFor(room.threadId);
+    final replies = [
+      for (final row in beats)
+        if ('${row['author']}' == room.bridgeActor.actorId) row,
+    ];
+    expect(replies, hasLength(1));
+    expect(replies.single['text'], 'one');
+    expect(replies.single['replyTo'], 1);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('a held claim does not open a session', () async {
+    final room = await _openRoom('held-claim');
+    addTearDown(room.dispose);
+    final transport = _ScriptedTransport();
+    addTearDown(transport.dispose);
+    transport.scriptReply(const <AcpPromptUpdate>[
+      AcpPromptUpdate(textDelta: 'late'),
+    ]);
+    await room.world.store.transact(
+      (final tx) => takeAcpTurnClaim(
+        tx,
+        threadId: room.threadId,
+        beat: 1,
+        actorId: room.bridgeActor.actorId,
+        now: DateTime.now().toUtc(),
+      ),
+    );
+    final bridge = AcpActorBridge(
+      actorId: room.bridgeActor.actorId,
+      agentId: 'grok',
+      workingDirectory: room.temp.path,
+      transport: transport,
+      world: room.world,
+      hostDriven: true,
+    );
+    addTearDown(bridge.stop);
+    bridge.arm();
+    await bridge.handleBeat(<String, Object?>{
+      'threadId': room.threadId,
+      'beat': 1,
+      'author': room.humanId,
+      'text': 'ping',
+      'addressedTo': <String>[room.bridgeActor.actorId],
+    });
+    expect(transport.sessions, 0);
+    expect(transport.prompts, isEmpty);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('a stale claim with no reply opens one session', () async {
+    final room = await _openRoom('stale-claim');
+    addTearDown(room.dispose);
+    final transport = _ScriptedTransport();
+    addTearDown(transport.dispose);
+    transport.scriptReply(const <AcpPromptUpdate>[
+      AcpPromptUpdate(textDelta: 'taken'),
+    ]);
+    final past = DateTime.now().toUtc().subtract(
+      acpTurnClaimStaleAfter + const Duration(minutes: 1),
+    );
+    await room.world.store.transact((final tx) {
+      tx.put(
+        acpTurnClaimCollection,
+        acpTurnClaimKey(room.threadId, 1, room.bridgeActor.actorId),
+        <String, Object?>{
+          'threadId': room.threadId,
+          'beat': 1,
+          'actorId': room.bridgeActor.actorId,
+          'at': past.toIso8601String(),
+        },
+      );
+    });
+    final bridge = AcpActorBridge(
+      actorId: room.bridgeActor.actorId,
+      agentId: 'grok',
+      workingDirectory: room.temp.path,
+      transport: transport,
+      world: room.world,
+      hostDriven: true,
+    );
+    addTearDown(bridge.stop);
+    bridge.arm();
+    await bridge.handleBeat(<String, Object?>{
+      'threadId': room.threadId,
+      'beat': 1,
+      'author': room.humanId,
+      'text': 'ping',
+      'addressedTo': <String>[room.bridgeActor.actorId],
+    });
+    expect(transport.sessions, 1);
+    expect(transport.prompts, <String>[_spoken(room.humanId, 'ping')]);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('a stale claim with a reply does not open a session', () async {
+    final room = await _openRoom('stale-reply');
+    addTearDown(room.dispose);
+    final transport = _ScriptedTransport();
+    addTearDown(transport.dispose);
+    transport.scriptReply(const <AcpPromptUpdate>[
+      AcpPromptUpdate(textDelta: 'again'),
+    ]);
+    await room.world
+        .sessionFor(room.bridgeActor.actorId)
+        .say(
+          room.threadId,
+          'already',
+          addressedTo: <String>[room.humanId],
+          replyTo: 1,
+        );
+    final past = DateTime.now().toUtc().subtract(
+      acpTurnClaimStaleAfter + const Duration(minutes: 1),
+    );
+    await room.world.store.transact((final tx) {
+      tx.put(
+        acpTurnClaimCollection,
+        acpTurnClaimKey(room.threadId, 1, room.bridgeActor.actorId),
+        <String, Object?>{
+          'threadId': room.threadId,
+          'beat': 1,
+          'actorId': room.bridgeActor.actorId,
+          'at': past.toIso8601String(),
+        },
+      );
+    });
+    final bridge = AcpActorBridge(
+      actorId: room.bridgeActor.actorId,
+      agentId: 'grok',
+      workingDirectory: room.temp.path,
+      transport: transport,
+      world: room.world,
+      hostDriven: true,
+    );
+    addTearDown(bridge.stop);
+    bridge.arm();
+    await bridge.handleBeat(<String, Object?>{
+      'threadId': room.threadId,
+      'beat': 1,
+      'author': room.humanId,
+      'text': 'ping',
+      'addressedTo': <String>[room.bridgeActor.actorId],
+    });
+    expect(transport.sessions, 0);
+    expect(transport.prompts, isEmpty);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test(
+    'a reply graph keeps one session and hangs each answer on its node',
+    () async {
+      // 1 human root
+      // └─ 2 actor, continues 1
+      //    └─ 3 human, continues 2  → actor answers, replyTo 3
+      // └─ 4 human, continues 1     → actor answers, replyTo 4
+      //    └─ 6 human, continues that answer → actor answers, replyTo 6
+      final room = await _openRoom('graph');
+      addTearDown(room.dispose);
+      final transport = _ScriptedTransport();
+      addTearDown(transport.dispose);
+      transport
+        ..scriptReply(const <AcpPromptUpdate>[
+          AcpPromptUpdate(textDelta: 'from-root'),
+        ])
+        ..scriptReply(const <AcpPromptUpdate>[
+          AcpPromptUpdate(textDelta: 'down-the-reply'),
+        ])
+        ..scriptReply(const <AcpPromptUpdate>[
+          AcpPromptUpdate(textDelta: 'other-branch'),
+        ])
+        ..scriptReply(const <AcpPromptUpdate>[
+          AcpPromptUpdate(textDelta: 'deeper'),
+        ]);
+      final bridge = AcpActorBridge(
+        actorId: room.bridgeActor.actorId,
+        agentId: 'grok',
+        workingDirectory: room.temp.path,
+        transport: transport,
+        world: room.world,
+        hostDriven: true,
+      );
+      addTearDown(bridge.stop);
+      bridge.arm();
+
+      final actor = room.bridgeActor.actorId;
+      final root = await room.world
+          .sessionFor(room.humanId)
+          .say(room.threadId, 'root', addressedTo: <String>[actor]);
+      await bridge.handleBeat(await _storedBeat(room, root));
+
+      final fromRoot = await _replyFrom(room, actor, root);
+      final down = await room.world
+          .sessionFor(room.humanId)
+          .say(
+            room.threadId,
+            'down the reply',
+            addressedTo: <String>[actor],
+            replyTo: fromRoot,
+          );
+      final sibling = await room.world
+          .sessionFor(room.humanId)
+          .say(
+            room.threadId,
+            'other branch',
+            addressedTo: <String>[actor],
+            replyTo: root,
+          );
+      await bridge.handleBeat(await _storedBeat(room, down));
+      await bridge.handleBeat(await _storedBeat(room, sibling));
+      // Redelivering the sibling must not open another answer.
+      await bridge.handleBeat(await _storedBeat(room, sibling));
+
+      final alongSibling = await _replyFrom(room, actor, sibling);
+      final deeper = await room.world
+          .sessionFor(room.humanId)
+          .say(
+            room.threadId,
+            'continue the branch',
+            addressedTo: <String>[actor],
+            replyTo: alongSibling,
+          );
+      await bridge.handleBeat(await _storedBeat(room, deeper));
+
+      expect(transport.sessions, 2);
+      final human = room.humanId;
+      final downTheReply =
+          '${_spoken(actor, 'from-root')}\n\n'
+          '${_spoken(human, 'down the reply')}';
+      final otherBranch =
+          '${_spoken(human, 'root')}\n\n${_spoken(human, 'other branch')}';
+      final deeperLine =
+          '${_spoken(actor, 'other-branch')}\n\n'
+          '${_spoken(human, 'continue the branch')}';
+      expect(transport.prompts, <String>[
+        _spoken(human, 'root'),
+        downTheReply,
+        otherBranch,
+        deeperLine,
+      ]);
+      expect(transport.prompts[2], isNot(contains('from-root')));
+      final beats = await room.service.beatsFor(room.threadId);
+      expect(_textReplyingTo(beats, actor, root), 'from-root');
+      expect(_textReplyingTo(beats, actor, down), 'down-the-reply');
+      expect(_textReplyingTo(beats, actor, sibling), 'other-branch');
+      expect(_textReplyingTo(beats, actor, deeper), 'deeper');
+      final actorReplies = [
+        for (final row in beats)
+          if ('${row['author']}' == actor) row['replyTo'],
+      ];
+      expect(actorReplies, <Object?>[root, down, sibling, deeper]);
+    },
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test('a fresh bridge resumes a shot that still extends', () async {
+    final room = await _openRoom('resume-shot');
+    addTearDown(room.dispose);
+    final firstTransport = _ScriptedTransport();
+    addTearDown(firstTransport.dispose);
+    firstTransport.scriptReply(const <AcpPromptUpdate>[
+      AcpPromptUpdate(textDelta: 'from-root'),
+    ]);
+    final first = AcpActorBridge(
+      actorId: room.bridgeActor.actorId,
+      agentId: 'grok',
+      workingDirectory: room.temp.path,
+      transport: firstTransport,
+      world: room.world,
+      hostDriven: true,
+    );
+    addTearDown(first.stop);
+    first.arm();
+    final actor = room.bridgeActor.actorId;
+    final human = room.humanId;
+    final root = await room.world
+        .sessionFor(human)
+        .say(room.threadId, 'root', addressedTo: <String>[actor]);
+    await first.handleBeat(await _storedBeat(room, root));
+    final fromRoot = await _replyFrom(room, actor, root);
+    await first.stop();
+
+    final next = await room.world
+        .sessionFor(human)
+        .say(
+          room.threadId,
+          'continue',
+          addressedTo: <String>[actor],
+          replyTo: fromRoot,
+        );
+    final secondTransport = _ScriptedTransport();
+    addTearDown(secondTransport.dispose);
+    secondTransport.scriptReply(const <AcpPromptUpdate>[
+      AcpPromptUpdate(textDelta: 'continued'),
+    ]);
+    final second = AcpActorBridge(
+      actorId: actor,
+      agentId: 'grok',
+      workingDirectory: room.temp.path,
+      transport: secondTransport,
+      world: room.world,
+      hostDriven: true,
+    );
+    addTearDown(second.stop);
+    second.arm();
+    await second.handleBeat(await _storedBeat(room, next));
+
+    expect(secondTransport.resumes, 1);
+    expect(secondTransport.sessions, 0);
+    expect(secondTransport.prompts, <String>[
+      '${_spoken(actor, 'from-root')}\n\n${_spoken(human, 'continue')}',
+    ]);
+  }, timeout: const Timeout(Duration(minutes: 2)));
+
+  test('a failed resume opens one new session with the whole cut', () async {
+    final room = await _openRoom('resume-fails');
+    addTearDown(room.dispose);
+    final firstTransport = _ScriptedTransport();
+    addTearDown(firstTransport.dispose);
+    firstTransport.scriptReply(const <AcpPromptUpdate>[
+      AcpPromptUpdate(textDelta: 'from-root'),
+    ]);
+    final actor = room.bridgeActor.actorId;
+    final human = room.humanId;
+    final first = AcpActorBridge(
+      actorId: actor,
+      agentId: 'grok',
+      workingDirectory: room.temp.path,
+      transport: firstTransport,
+      world: room.world,
+      hostDriven: true,
+    );
+    addTearDown(first.stop);
+    first.arm();
+    final root = await room.world
+        .sessionFor(human)
+        .say(room.threadId, 'root', addressedTo: <String>[actor]);
+    await first.handleBeat(await _storedBeat(room, root));
+    final fromRoot = await _replyFrom(room, actor, root);
+    await first.stop();
+
+    final next = await room.world
+        .sessionFor(human)
+        .say(
+          room.threadId,
+          'continue',
+          addressedTo: <String>[actor],
+          replyTo: fromRoot,
+        );
+    final secondTransport = _ScriptedTransport();
+    addTearDown(secondTransport.dispose);
+    secondTransport
+      ..resumeError = StateError('no session/load')
+      ..scriptReply(const <AcpPromptUpdate>[
+        AcpPromptUpdate(textDelta: 'fresh'),
+      ]);
+    final second = AcpActorBridge(
+      actorId: actor,
+      agentId: 'grok',
+      workingDirectory: room.temp.path,
+      transport: secondTransport,
+      world: room.world,
+      hostDriven: true,
+    );
+    addTearDown(second.stop);
+    second.arm();
+    await second.handleBeat(await _storedBeat(room, next));
+
+    expect(secondTransport.resumes, 1);
+    expect(secondTransport.sessions, 1);
+    final wholeCut =
+        '${_spoken(human, 'root')}\n\n'
+        '${_spoken(actor, 'from-root')}\n\n'
+        '${_spoken(human, 'continue')}';
+    expect(secondTransport.prompts, <String>[wholeCut]);
+    final shots = await room.world.store.transact(
+      (final tx) =>
+          readAcpShotSessions(tx, threadId: room.threadId, actorId: actor),
+    );
+    expect(shots, hasLength(1));
+    expect(shots.single.shown, <int>[root, fromRoot, next]);
+    expect(shots.single.sessionId, 'scripted-session-1');
   }, timeout: const Timeout(Duration(minutes: 2)));
 
   // (e) The desktop gate's pure helper.

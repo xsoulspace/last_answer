@@ -1302,8 +1302,62 @@ abstract class S {
   /// No description provided for @agentServersEmptyHint.
   ///
   /// In en, this message translates to:
-  /// **'No custom servers. Known agents (Gemini CLI, Codex CLI, Pi, Claude Code ACP) are discovered automatically on desktop.'**
+  /// **'No custom servers. Install Antigravity here, or use an agent already on this computer (Codex CLI, Pi, Claude Code ACP, Grok).'**
   String get agentServersEmptyHint;
+
+  /// No description provided for @agentAntigravityInstall.
+  ///
+  /// In en, this message translates to:
+  /// **'Install Antigravity'**
+  String get agentAntigravityInstall;
+
+  /// No description provided for @agentAntigravitySignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in to Antigravity'**
+  String get agentAntigravitySignIn;
+
+  /// No description provided for @agentAntigravityInstalling.
+  ///
+  /// In en, this message translates to:
+  /// **'Installing Antigravity…'**
+  String get agentAntigravityInstalling;
+
+  /// No description provided for @agentAntigravityHashMismatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Antigravity download did not match the registry hash.'**
+  String get agentAntigravityHashMismatch;
+
+  /// No description provided for @agentAntigravitySignedIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Antigravity is signed in.'**
+  String get agentAntigravitySignedIn;
+
+  /// No description provided for @agentAntigravityAuthUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Antigravity did not offer a sign-in method.'**
+  String get agentAntigravityAuthUnavailable;
+
+  /// No description provided for @agentSessionMode.
+  ///
+  /// In en, this message translates to:
+  /// **'Mode'**
+  String get agentSessionMode;
+
+  /// No description provided for @agentSessionOptionsHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Applies to the next session, and to one already open.'**
+  String get agentSessionOptionsHint;
+
+  /// No description provided for @agentSessionOptionsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Model, thinking, and mode appear here after the first session.'**
+  String get agentSessionOptionsEmpty;
 
   /// No description provided for @agentServerNameHint.
   ///
@@ -4316,6 +4370,12 @@ abstract class S {
   /// In en, this message translates to:
   /// **'you'**
   String get actorsYou;
+
+  /// Device human profile: the name is the account, not an actor field.
+  ///
+  /// In en, this message translates to:
+  /// **'Name follows this device\'s account.'**
+  String get actorsHumanNameAutomatic;
 
   /// Wave N5 2026-11-16 (task honesty: detail, cancel, queued reason).
   ///

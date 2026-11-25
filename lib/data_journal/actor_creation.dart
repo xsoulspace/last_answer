@@ -70,6 +70,10 @@ Future<ActorProfile> createActorIdentity({
 /// [UnknownActorException] for an unknown [actorId]: the caller edits a
 /// dead id, and the world refuses to mint one implicitly.
 ///
+/// [deviceHuman] is the stable person at this keyboard. Their write
+/// keeps name and avatar and clears brain fields. Every other actor
+/// ignores the flag.
+///
 /// The live bot loop rebuild is the caller's job ([RealmBotHost.syncBots]
 /// through `RealmChatService`).
 Future<ActorProfile> updateActorIdentity({
@@ -83,19 +87,23 @@ Future<ActorProfile> updateActorIdentity({
   String? avatar,
   List<String>? brainSet,
   String? selfBind,
+  bool deviceHuman = false,
 }) async {
   final current = roster.get(actorId);
   if (current == null) {
     throw UnknownActorException(actorId);
   }
   final name = displayName?.trim() ?? '';
+  // The device human has no brain. Incoming role, persona, brain, brain
+  // set, and self-bind are dropped; name and avatar still apply. Model
+  // and agent edits take every field, as before.
   final updated = ActorProfile(
     actorId: current.actorId,
     displayName: name.isNotEmpty ? name : current.displayName,
     kind: current.kind,
-    brainRef: brainRef?.trim() ?? current.brainRef,
-    role: role?.trim() ?? current.role,
-    systemPrompt: systemPrompt ?? current.systemPrompt,
+    brainRef: deviceHuman ? '' : (brainRef?.trim() ?? current.brainRef),
+    role: deviceHuman ? '' : (role?.trim() ?? current.role),
+    systemPrompt: deviceHuman ? '' : (systemPrompt ?? current.systemPrompt),
     // null keeps today's mark; '' clears it back to the derived
     // identity (the channel-icon clear law).
     avatar: avatar ?? current.avatar,
@@ -111,8 +119,9 @@ Future<ActorProfile> updateActorIdentity({
     avatar: avatar,
     // ADR 0143 — the actor's own model set and self-rebind override
     // ride the same one edit mechanism (null preserves, empty clears).
-    brainSet: brainSet,
-    selfBind: selfBind,
+    brainSet: deviceHuman ? const <String>[] : brainSet,
+    selfBind: deviceHuman ? null : selfBind,
+    clearMind: deviceHuman,
   );
   return updated;
 }

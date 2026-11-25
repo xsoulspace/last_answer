@@ -22,13 +22,13 @@ library;
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show VoidCallback, visibleForTesting;
 import 'package:headless_core/headless_core.dart';
 import 'package:lastanswer/data_agents/acp/acp_turn_worker.dart';
 import 'package:lastanswer/data_journal/realm_world.dart';
 import 'package:lastanswer/ui_chat/actor_brain.dart';
-import 'package:xsoulspace_agentic_host/xsoulspace_agentic_host.dart';
 import 'package:xsoulspace_agentic_harness/xsoulspace_agentic_harness.dart';
+import 'package:xsoulspace_agentic_host/xsoulspace_agentic_host.dart';
 
 /// Two bots politely addressing each other stop after this many
 /// consecutive bot beats in one thread.
@@ -231,6 +231,7 @@ final class RealmBotHost {
 
   final _loops = <String, _BotLoop>{};
   final _acp = <String, AcpTurnWorker>{};
+  final _acpListen = <String, VoidCallback>{};
 
   /// actorId → one-line status ('listening', 'failed: …').
   Map<String, String> get statuses => {
@@ -239,9 +240,45 @@ final class RealmBotHost {
 
   /// Wave 3A — actorId → the actor's current activity narration (live
   /// workers only; a stopped or removed worker leaves with its loop).
+  /// ACP actors join this map only while thinking, generating, or failed.
+  /// Listening and idle stay off it, so the header pulse clears.
   Map<String, BotNarration> get narrations => {
     for (final entry in _loops.entries) entry.key: entry.value.narration,
+    for (final entry in _acp.entries) entry.key: ?_acpNarration(entry.value),
   };
+
+  /// In-memory ACP turns, keyed by actor. The chat tail reads this.
+  Map<String, AcpLiveTurn> get acpLiveTurns => {
+    for (final entry in _acp.entries) entry.key: ?entry.value.liveTurn,
+  };
+
+  BotNarration? _acpNarration(final AcpTurnWorker worker) {
+    final narration = worker.narration;
+    final state = switch (narration.state) {
+      AcpNarrationState.thinking => BotNarrationState.thinking,
+      AcpNarrationState.generating => BotNarrationState.generating,
+      AcpNarrationState.failed => BotNarrationState.failed,
+      AcpNarrationState.idle || AcpNarrationState.listening => null,
+    };
+    if (state == null) return null;
+    return BotNarration(
+      state: state,
+      since: narration.since,
+      detail: narration.detail,
+    );
+  }
+
+  void _listenAcp(final String id, final AcpTurnWorker worker) {
+    if (_acpListen.containsKey(id)) return;
+    void onActivity() => onChanged?.call();
+    worker.activity.addListener(onActivity);
+    _acpListen[id] = onActivity;
+  }
+
+  void _forgetAcp(final String id, final AcpTurnWorker worker) {
+    final listener = _acpListen.remove(id);
+    if (listener != null) worker.activity.removeListener(listener);
+  }
 
   /// Debug: the dispatcher's cursor + wake counter (the state intent
   /// surfaces it; never read in product paths).
@@ -260,7 +297,8 @@ final class RealmBotHost {
   /// seats) still arrive through the watch on their own cadence.
   void nudgeDispatcher() => _wake?.nudge();
 
-  bool isRunning(String actorId) => _loops.containsKey(actorId);
+  bool isRunning(String actorId) =>
+      _loops.containsKey(actorId) || (_acp[actorId]?.isRunning ?? false);
 
   /// Aligns the workers with the roster: starts workers for actors with
   /// a resolvable brain, stops workers whose actor left, and REBUILDS a
@@ -281,6 +319,7 @@ final class RealmBotHost {
         acpWanted.add(actor.actorId);
         final existing = _acp[actor.actorId];
         if (existing != null && existing.agentId != acpModel) {
+          _forgetAcp(actor.actorId, existing);
           unawaited(existing.stop());
           _acp.remove(actor.actorId);
           changed = true;
@@ -289,6 +328,7 @@ final class RealmBotHost {
           final worker = createAcpWorker?.call(actor);
           if (worker != null) {
             _acp[actor.actorId] = worker;
+            _listenAcp(actor.actorId, worker);
             changed = true;
           }
         }
@@ -336,6 +376,7 @@ final class RealmBotHost {
       if (!acpWanted.contains(id)) {
         final worker = _acp.remove(id);
         if (worker != null) {
+          _forgetAcp(id, worker);
           unawaited(worker.stop());
           changed = true;
         }
@@ -355,7 +396,10 @@ final class RealmBotHost {
   void stopBot(String actorId) {
     _loops.remove(actorId)?.stop();
     final worker = _acp.remove(actorId);
-    if (worker != null) unawaited(worker.stop());
+    if (worker != null) {
+      _forgetAcp(actorId, worker);
+      unawaited(worker.stop());
+    }
   }
 
   void stopAll() {
@@ -363,8 +407,9 @@ final class RealmBotHost {
       loop.stop();
     }
     _loops.clear();
-    for (final worker in _acp.values) {
-      unawaited(worker.stop());
+    for (final entry in _acp.entries) {
+      _forgetAcp(entry.key, entry.value);
+      unawaited(entry.value.stop());
     }
     _acp.clear();
     _wake?.stop();
@@ -832,6 +877,7 @@ final class _BotLoop {
         threadId,
         reply,
         addressedTo: room.isEmpty ? <String>[author] : room,
+        addressedReply: true,
       );
       _setStatus('listening');
     } on DurableRealmRefusal catch (refusal) {

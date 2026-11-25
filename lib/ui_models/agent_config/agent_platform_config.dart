@@ -156,6 +156,238 @@ final class ChatConfig {
   );
 }
 
+/// One advertised select choice. Non-secret.
+final class AcpAdvertisedChoice {
+  const AcpAdvertisedChoice({required this.value, required this.name});
+
+  final String value;
+  final String name;
+
+  Map<String, dynamic> toJson() => {'value': value, 'name': name};
+}
+
+/// One advertised config option (model, thought level, and whatever
+/// else the agent offered).
+final class AcpAdvertisedOption {
+  const AcpAdvertisedOption({
+    required this.id,
+    required this.name,
+    this.currentValue = '',
+    this.choices = const [],
+  });
+
+  final String id;
+  final String name;
+  final String currentValue;
+  final List<AcpAdvertisedChoice> choices;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'name': name,
+    if (currentValue.isNotEmpty) 'currentValue': currentValue,
+    'options': [for (final choice in choices) choice.toJson()],
+  };
+}
+
+/// One advertised session mode.
+final class AcpAdvertisedMode {
+  const AcpAdvertisedMode({required this.id, required this.name});
+
+  final String id;
+  final String name;
+
+  Map<String, dynamic> toJson() => {'id': id, 'name': name};
+}
+
+/// Saved ACP session overrides for one catalog id, plus the last
+/// advertised surface so settings can render before the next handshake.
+/// An empty [mode] and an empty [config] leave the agent default.
+final class AcpSessionPreference {
+  const AcpSessionPreference({
+    this.mode = '',
+    this.config = const {},
+    this.currentModeId = '',
+    this.modes = const [],
+    this.options = const [],
+  });
+
+  final String mode;
+  final Map<String, String> config;
+  final String currentModeId;
+  final List<AcpAdvertisedMode> modes;
+  final List<AcpAdvertisedOption> options;
+
+  bool get hasSurface => modes.isNotEmpty || options.isNotEmpty;
+
+  bool get isEmpty =>
+      mode.trim().isEmpty &&
+      config.isEmpty &&
+      !hasSurface &&
+      currentModeId.isEmpty;
+
+  AcpSessionPreference copyWith({
+    final String? mode,
+    final Map<String, String>? config,
+    final String? currentModeId,
+    final List<AcpAdvertisedMode>? modes,
+    final List<AcpAdvertisedOption>? options,
+  }) => AcpSessionPreference(
+    mode: mode ?? this.mode,
+    config: config ?? this.config,
+    currentModeId: currentModeId ?? this.currentModeId,
+    modes: modes ?? this.modes,
+    options: options ?? this.options,
+  );
+
+  Map<String, dynamic> toJson() => {
+    if (mode.trim().isNotEmpty) 'mode': mode.trim(),
+    if (config.isNotEmpty) 'config': config,
+    if (hasSurface || currentModeId.isNotEmpty)
+      'advertised': {
+        if (currentModeId.isNotEmpty) 'currentModeId': currentModeId,
+        if (modes.isNotEmpty)
+          'modes': [for (final mode in modes) mode.toJson()],
+        if (options.isNotEmpty)
+          'configOptions': [for (final option in options) option.toJson()],
+      },
+  };
+
+  bool sameAs(final AcpSessionPreference other) =>
+      mode == other.mode &&
+      currentModeId == other.currentModeId &&
+      _stringMapEquals(config, other.config) &&
+      _modesEqual(modes, other.modes) &&
+      _optionsEqual(options, other.options);
+}
+
+bool _stringMapEquals(
+  final Map<String, String> a,
+  final Map<String, String> b,
+) {
+  if (a.length != b.length) return false;
+  for (final entry in a.entries) {
+    if (b[entry.key] != entry.value) return false;
+  }
+  return true;
+}
+
+bool _modesEqual(
+  final List<AcpAdvertisedMode> a,
+  final List<AcpAdvertisedMode> b,
+) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i].id != b[i].id || a[i].name != b[i].name) return false;
+  }
+  return true;
+}
+
+bool _optionsEqual(
+  final List<AcpAdvertisedOption> a,
+  final List<AcpAdvertisedOption> b,
+) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i].id != b[i].id ||
+        a[i].name != b[i].name ||
+        a[i].currentValue != b[i].currentValue ||
+        a[i].choices.length != b[i].choices.length) {
+      return false;
+    }
+    for (var j = 0; j < a[i].choices.length; j++) {
+      if (a[i].choices[j].value != b[i].choices[j].value ||
+          a[i].choices[j].name != b[i].choices[j].name) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+AcpSessionPreference? _sessionPreferenceFromJson(final Object? raw) {
+  if (raw is! Map) return null;
+  final json = raw.cast<String, dynamic>();
+  final config = <String, String>{};
+  final rawConfig = json['config'];
+  if (rawConfig is Map) {
+    rawConfig.forEach((final key, final value) {
+      if (value is String &&
+          value.trim().isNotEmpty &&
+          '$key'.trim().isNotEmpty) {
+        config['$key'.trim()] = value.trim();
+      }
+    });
+  }
+  final advertised = json['advertised'];
+  final modes = <AcpAdvertisedMode>[];
+  final options = <AcpAdvertisedOption>[];
+  var currentModeId = '';
+  if (advertised is Map) {
+    final current = advertised['currentModeId'];
+    if (current is String) currentModeId = current;
+    final rawModes = advertised['modes'];
+    if (rawModes is List) {
+      for (final item in rawModes) {
+        if (item is! Map) continue;
+        final id = item['id'];
+        if (id is! String || id.isEmpty) continue;
+        final name = item['name'];
+        modes.add(
+          AcpAdvertisedMode(
+            id: id,
+            name: name is String && name.isNotEmpty ? name : id,
+          ),
+        );
+      }
+    }
+    final rawOptions = advertised['configOptions'];
+    if (rawOptions is List) {
+      for (final item in rawOptions) {
+        if (item is! Map) continue;
+        final id = item['id'];
+        if (id is! String || id.isEmpty) continue;
+        final name = item['name'];
+        final currentValue = item['currentValue'];
+        final choices = <AcpAdvertisedChoice>[];
+        final rawChoices = item['options'];
+        if (rawChoices is List) {
+          for (final choice in rawChoices) {
+            if (choice is! Map) continue;
+            final value = choice['value'];
+            if (value is! String || value.isEmpty) continue;
+            final choiceName = choice['name'];
+            choices.add(
+              AcpAdvertisedChoice(
+                value: value,
+                name: choiceName is String && choiceName.isNotEmpty
+                    ? choiceName
+                    : value,
+              ),
+            );
+          }
+        }
+        if (choices.isEmpty) continue;
+        options.add(
+          AcpAdvertisedOption(
+            id: id,
+            name: name is String && name.isNotEmpty ? name : id,
+            currentValue: currentValue is String ? currentValue : '',
+            choices: choices,
+          ),
+        );
+      }
+    }
+  }
+  final mode = json['mode'];
+  return AcpSessionPreference(
+    mode: mode is String ? mode.trim() : '',
+    config: config,
+    currentModeId: currentModeId,
+    modes: modes,
+    options: options,
+  );
+}
+
 /// The whole configuration document.
 final class AgentPlatformConfig {
   const AgentPlatformConfig({
@@ -163,6 +395,7 @@ final class AgentPlatformConfig {
     this.agentServers = const {},
     this.providers = const {},
     this.chat = const ChatConfig(),
+    this.sessionOptions = const {},
   });
 
   factory AgentPlatformConfig.fromJson(final Map<String, dynamic> json) {
@@ -191,6 +424,18 @@ final class AgentPlatformConfig {
         }
       });
     }
+    final sessions = <String, AcpSessionPreference>{};
+    final rawSessions = json['sessionOptions'];
+    if (rawSessions is Map) {
+      rawSessions.forEach((final key, final value) {
+        final preference = _sessionPreferenceFromJson(value);
+        if (preference != null &&
+            !preference.isEmpty &&
+            '$key'.trim().isNotEmpty) {
+          sessions['$key'.trim()] = preference;
+        }
+      });
+    }
     return AgentPlatformConfig(
       version: version,
       agentServers: servers,
@@ -198,6 +443,7 @@ final class AgentPlatformConfig {
       chat: json['chat'] is Map
           ? ChatConfig.fromJson((json['chat'] as Map).cast<String, dynamic>())
           : const ChatConfig(),
+      sessionOptions: sessions,
     );
   }
 
@@ -208,9 +454,7 @@ final class AgentPlatformConfig {
       return AgentPlatformConfig.fromJson(decoded);
     }
     if (decoded is Map) {
-      return AgentPlatformConfig.fromJson(
-        decoded.cast<String, dynamic>(),
-      );
+      return AgentPlatformConfig.fromJson(decoded.cast<String, dynamic>());
     }
     throw const FormatException('agent config must be a JSON object');
   }
@@ -231,6 +475,10 @@ final class AgentPlatformConfig {
   final Map<String, ProviderConfig> providers;
   final ChatConfig chat;
 
+  /// Per catalog id (`antigravity`, `grok`, `codex`). Values are option
+  /// ids and labels, never credentials.
+  final Map<String, AcpSessionPreference> sessionOptions;
+
   Map<String, dynamic> toJson() => {
     'version': version,
     if (agentServers.isNotEmpty)
@@ -240,10 +488,14 @@ final class AgentPlatformConfig {
       },
     if (providers.isNotEmpty)
       'providers': {
-        for (final entry in providers.entries)
-          entry.key: entry.value.toJson(),
+        for (final entry in providers.entries) entry.key: entry.value.toJson(),
       },
     'chat': chat.toJson(),
+    if (sessionOptions.isNotEmpty)
+      'sessionOptions': {
+        for (final entry in sessionOptions.entries)
+          if (!entry.value.isEmpty) entry.key: entry.value.toJson(),
+      },
   };
 
   String encode() => const JsonEncoder.withIndent('  ').convert(toJson());
@@ -269,11 +521,13 @@ final class AgentPlatformConfig {
     final Map<String, AgentServerConfig>? agentServers,
     final Map<String, ProviderConfig>? providers,
     final ChatConfig? chat,
+    final Map<String, AcpSessionPreference>? sessionOptions,
   }) => AgentPlatformConfig(
     version: version,
     agentServers: agentServers ?? this.agentServers,
     providers: providers ?? this.providers,
     chat: chat ?? this.chat,
+    sessionOptions: sessionOptions ?? this.sessionOptions,
   );
 }
 
@@ -283,12 +537,15 @@ String? _nonEmptyString(final Object? value) =>
     value is String && value.trim().isNotEmpty ? value : null;
 
 List<String> _stringList(final Object? value) => value is List
-    ? [for (final item in value) if (item is String && item.isNotEmpty) item]
+    ? [
+        for (final item in value)
+          if (item is String && item.isNotEmpty) item,
+      ]
     : const [];
 
 Map<String, String> _stringMap(final Object? value) => value is Map
     ? {
-      for (final entry in value.entries)
-        if (entry.value is String) '${entry.key}': entry.value as String,
-    }
+        for (final entry in value.entries)
+          if (entry.value is String) '${entry.key}': entry.value as String,
+      }
     : const {};

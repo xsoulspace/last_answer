@@ -664,7 +664,38 @@ class SEn extends S {
 
   @override
   String get agentServersEmptyHint =>
-      'No custom servers. Known agents (Gemini CLI, Codex CLI, Pi, Claude Code ACP) are discovered automatically on desktop.';
+      'No custom servers. Install Antigravity here, or use an agent already on this computer (Codex CLI, Pi, Claude Code ACP, Grok).';
+
+  @override
+  String get agentAntigravityInstall => 'Install Antigravity';
+
+  @override
+  String get agentAntigravitySignIn => 'Sign in to Antigravity';
+
+  @override
+  String get agentAntigravityInstalling => 'Installing Antigravity…';
+
+  @override
+  String get agentAntigravityHashMismatch =>
+      'Antigravity download did not match the registry hash.';
+
+  @override
+  String get agentAntigravitySignedIn => 'Antigravity is signed in.';
+
+  @override
+  String get agentAntigravityAuthUnavailable =>
+      'Antigravity did not offer a sign-in method.';
+
+  @override
+  String get agentSessionMode => 'Mode';
+
+  @override
+  String get agentSessionOptionsHint =>
+      'Applies to the next session, and to one already open.';
+
+  @override
+  String get agentSessionOptionsEmpty =>
+      'Model, thinking, and mode appear here after the first session.';
 
   @override
   String get agentServerNameHint => 'name';
@@ -2349,6 +2380,9 @@ class SEn extends S {
 
   @override
   String get actorsYou => 'you';
+
+  @override
+  String get actorsHumanNameAutomatic => 'Name follows this device\'s account.';
 
   @override
   String get inboxQueuedReason =>

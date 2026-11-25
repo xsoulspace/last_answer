@@ -82,6 +82,15 @@ final class AcpBridgeRegistry {
     ];
   }
 
+  /// The running bridge for [actorId], if this process already has one.
+  /// A second worker for that actor must not start a transport.
+  static AcpActorBridge? liveFor(final String actorId) {
+    for (final bridge in bridges.value) {
+      if (bridge.actorId == actorId && bridge.isRunning) return bridge;
+    }
+    return null;
+  }
+
   /// Registers one started bridge.
   static void register(final AcpActorBridge bridge) {
     if (bridges.value.contains(bridge)) return;

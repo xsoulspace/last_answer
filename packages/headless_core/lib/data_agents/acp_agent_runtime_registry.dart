@@ -25,7 +25,7 @@ final class AcpAgentRuntimeRegistry {
 
   /// Starts the doc's runtime on [config] (idempotent), restarting it first
   /// when the selected agent changed since the last start (a switch from
-  /// Gemini to Codex must not reuse the old process).
+  /// Antigravity to Codex must not reuse the old process).
   Future<AcpAgentRuntime> ensureStarted(
     final String docId,
     final String agentKey,

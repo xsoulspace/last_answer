@@ -103,6 +103,66 @@ void main() {
     timeout: const Timeout(Duration(minutes: 2)),
   );
 
+  test(
+    'an addressed reply speaks in the thread project without a grant',
+    () async {
+      final temp = await Directory.systemTemp.createTemp('la_realm_chat_');
+      addTearDown(() => temp.delete(recursive: true));
+      final world = await RealmWorld.open(rootOverride: temp.path);
+      if (world == null) fail('realm world unsupported on this platform');
+      final roster = ActorRoster(replicaId: 'test-device');
+      final bot = await createActorIdentity(
+        roster: roster,
+        world: world,
+        displayName: 'Grok Seat',
+        kind: ActorKind.model,
+        brainRef: 'acp:grok',
+      );
+      const seatProject = '/tmp/seat-project';
+      const seat = ProfileActorAuthority(
+        actor: 'seat-human',
+        conversationId: 'lastanswer',
+        actorReference: 'persistent-entity:realm-actor:seat-human',
+        projectId: seatProject,
+        projectRoot: seatProject,
+      );
+      final opened = await world.conversation().open(
+        actor: seat,
+        topic: 'seat check',
+        participants: [bot.actorId],
+      );
+      final threadId = opened['threadId']! as String;
+      await expectLater(
+        world.sessionFor(bot.actorId).say(threadId, 'blocked'),
+        throwsA(
+          isA<DurableRealmRefusal>().having(
+            (final refusal) => refusal.code,
+            'code',
+            'thread_not_visible',
+          ),
+        ),
+      );
+      final beat = await world.sessionFor(bot.actorId).say(
+        threadId,
+        'live',
+        addressedTo: const <String>['seat-human'],
+        addressedReply: true,
+      );
+      expect(beat, 1);
+      final read = await world.conversation().read(
+        actor: seat,
+        threadId: threadId,
+      );
+      final beats = (read['beats']! as List).cast<Map>();
+      expect(beats.single['author'], bot.actorId);
+      expect(beats.single['text'], 'live');
+      final record = await world.store.read('realm_actors', bot.actorId);
+      final projects = (record?['projects'] as List? ?? const <Object>[])
+          .cast<String>();
+      expect(projects, isNot(contains(seatProject)));
+    },
+  );
+
   test('overlong beat text lands VERBATIM (ADR 0138 D5 write law)', () async {
     final temp = await Directory.systemTemp.createTemp('la_realm_chat_');
     addTearDown(() => temp.delete(recursive: true));

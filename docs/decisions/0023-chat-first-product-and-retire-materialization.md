@@ -92,6 +92,15 @@ kinds; this ADR records it.
    dependency of the product. The Gemini path is deprecated: it stays
    out of default catalogs and pickers and receives no further investment.
 
+   > 2026-11-24 amendment: "the Gemini path" means the Gemini CLI binary
+   > (`gemini`, npm `@google/gemini-cli`, Homebrew `gemini`, and
+   > `gemini --experimental-acp`). That binary stays out of the catalog.
+   > Antigravity CLI is a different program. It may appear as an optional
+   > external ACP entry on the same terms as Grok: discovered when `agy`
+   > is on PATH, launched as `agy acp`, credentials kept in the CLI.
+   > It is not a product dependency. Own ecsai actors stay primary.
+   > North Star impact: `clarifies`.
+
 4. **No Zed dependency.** Zed-published packages entered the codebase
    accidentally (agent catalog defaults, install commands). The product must
    not require any Zed component. Third-party entries in the agent catalog

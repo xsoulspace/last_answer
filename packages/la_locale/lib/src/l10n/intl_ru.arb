@@ -230,7 +230,16 @@
   "agentConfigUnreadable": "Файл конфигурации не читается, используются значения по умолчанию: {error}",
   "agentServersSection": "Серверы агентов",
   "agentServerAdd": "Добавить сервер",
-  "agentServersEmptyHint": "Своих серверов нет. Известные агенты (Gemini CLI, Codex CLI, Pi, Claude Code ACP) находятся автоматически на компьютере.",
+  "agentServersEmptyHint": "Своих серверов нет. Установите Antigravity здесь или используйте агент, который уже есть на компьютере (Codex CLI, Pi, Claude Code ACP, Grok).",
+  "agentAntigravityInstall": "Установить Antigravity",
+  "agentAntigravitySignIn": "Войти в Antigravity",
+  "agentAntigravityInstalling": "Установка Antigravity…",
+  "agentAntigravityHashMismatch": "Загрузка Antigravity не совпала с хешем реестра.",
+  "agentAntigravitySignedIn": "Вход в Antigravity выполнен.",
+  "agentAntigravityAuthUnavailable": "Antigravity не предложил способ входа.",
+  "agentSessionMode": "Режим",
+  "agentSessionOptionsHint": "Действует для следующей сессии и для уже открытой.",
+  "agentSessionOptionsEmpty": "Модель, уровень размышления и режим появятся здесь после первой сессии.",
   "agentServerNameHint": "имя",
   "agentServerCommandHint": "команда",
   "agentServerRemove": "Удалить сервер",
@@ -1058,6 +1067,10 @@
   "actorsYou": "ты",
   "@actorsYou": {
     "description": "Wave N3 2026-11-16 (human self-profile entry)."
+  },
+  "actorsHumanNameAutomatic": "Имя берётся из учётной записи этого устройства.",
+  "@actorsHumanNameAutomatic": {
+    "description": "Device human profile: the name is the account, not an actor field."
   },
   "inboxQueuedReason": "в очереди - ждёт планировщик: запустите world",
   "@inboxQueuedReason": {

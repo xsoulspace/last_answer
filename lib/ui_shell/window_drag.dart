@@ -31,6 +31,23 @@ Future<void> startWindowDrag() async {
   }
 }
 
+/// Puts the Flutter view back on the responder chain.
+///
+/// A native sheet (the image file panel) resigns the view and the text
+/// input connection closes while Flutter focus still says the field is
+/// editing. Call this, then cycle the field's focus node. Silently
+/// ignored off macOS and in tests (no plugin bound).
+Future<void> windowMakeFirstResponder() async {
+  if (defaultTargetPlatform != TargetPlatform.macOS) return;
+  try {
+    await _kWindowChannel.invokeMethod<void>('makeFirstResponder');
+  } on PlatformException {
+    // A window that cannot take keys is honest absence, never a crash.
+  } on MissingPluginException {
+    // Test bindings and non-macOS hosts.
+  }
+}
+
 /// Asks the native window to zoom (the double-click-a-titlebar idiom).
 Future<void> zoomWindow() async {
   if (defaultTargetPlatform != TargetPlatform.macOS) return;

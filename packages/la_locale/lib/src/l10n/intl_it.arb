@@ -227,7 +227,16 @@
   "agentConfigUnreadable": "Configurazione illeggibile, uso i valori predefiniti: {error}",
   "agentServersSection": "Server agenti",
   "agentServerAdd": "Aggiungi server",
-  "agentServersEmptyHint": "Nessun server personalizzato. Gli agenti noti (Gemini CLI, Codex CLI, Pi, Claude Code ACP) vengono rilevati automaticamente su desktop.",
+  "agentServersEmptyHint": "Nessun server personalizzato. Installa Antigravity qui, oppure usa un agente già presente su questo computer (Codex CLI, Pi, Claude Code ACP, Grok).",
+  "agentAntigravityInstall": "Installa Antigravity",
+  "agentAntigravitySignIn": "Accedi ad Antigravity",
+  "agentAntigravityInstalling": "Installazione di Antigravity…",
+  "agentAntigravityHashMismatch": "Il download di Antigravity non corrisponde all'hash del registro.",
+  "agentAntigravitySignedIn": "Accesso ad Antigravity eseguito.",
+  "agentAntigravityAuthUnavailable": "Antigravity non ha offerto un metodo di accesso.",
+  "agentSessionMode": "Modo",
+  "agentSessionOptionsHint": "Vale per la prossima sessione e per quella già aperta.",
+  "agentSessionOptionsEmpty": "Modello, ragionamento e modalità compaiono qui dopo la prima sessione.",
   "agentServerNameHint": "nome",
   "agentServerCommandHint": "comando",
   "agentServerRemove": "Rimuovi server",
@@ -1055,6 +1064,10 @@
   "actorsYou": "tu",
   "@actorsYou": {
     "description": "Wave N3 2026-11-16 (human self-profile entry)."
+  },
+  "actorsHumanNameAutomatic": "Il nome segue l'account di questo dispositivo.",
+  "@actorsHumanNameAutomatic": {
+    "description": "Device human profile: the name is the account, not an actor field."
   },
   "inboxQueuedReason": "in coda - in attesa di uno scheduler: arma il world",
   "@inboxQueuedReason": {

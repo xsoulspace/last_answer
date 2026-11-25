@@ -46,6 +46,7 @@ import 'package:lastanswer/ui_chat/actor_avatar.dart';
 import 'package:lastanswer/ui_chat/actor_brain.dart';
 import 'package:lastanswer/ui_chat/actor_presence.dart';
 import 'package:lastanswer/ui_chat/actor_profile_editor.dart';
+import 'package:lastanswer/ui_chat/human_profile.dart';
 import 'package:lastanswer/ui_chat/actor_status.dart';
 import 'package:lastanswer/ui_chat/brain_health_dot.dart';
 import 'package:lastanswer/ui_chat/brain_provider_picker.dart';
@@ -738,7 +739,12 @@ class _ActorPanelState extends State<_ActorPanel> {
           actorId: widget.actorId,
           displayName: actorDisplayFallback(widget.actorId),
         );
-    if (_editing && profile != null) {
+    final deviceHuman = isDeviceHumanProfile(
+      actorId: widget.actorId,
+      kind: display.kind,
+      humanActorId: service.humanActorId,
+    );
+    if (_editing && profile != null && !deviceHuman) {
       return SingleChildScrollView(
         child: Padding(
           padding: ShellTokens.sectionPadding,
@@ -835,14 +841,15 @@ class _ActorPanelState extends State<_ActorPanel> {
                 onPressed: widget.peopleFocus.clear,
               ),
               const Spacer(),
-              LaButton.icon(
-                key: const ValueKey('shell.context.actor.edit'),
-                tooltip: l10n.actorsEditTooltip,
-                icon: const Icon(Icons.edit_outlined, size: 18),
-                onPressed: profile == null
-                    ? null
-                    : () => setState(() => _editing = true),
-              ),
+              if (!deviceHuman)
+                LaButton.icon(
+                  key: const ValueKey('shell.context.actor.edit'),
+                  tooltip: l10n.actorsEditTooltip,
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  onPressed: profile == null
+                      ? null
+                      : () => setState(() => _editing = true),
+                ),
             ],
           ),
           Padding(
@@ -877,56 +884,75 @@ class _ActorPanelState extends State<_ActorPanel> {
               ],
             ),
           ),
-          _Section(
-            label: l10n.contextBrain,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        brainLabel,
-                        style: laUi.compact,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (brainBase.isNotEmpty) ...[
-                      const SizedBox(width: 6),
-                      BrainHealthDot(
-                        key: const ValueKey('shell.context.brain.health'),
-                        brainRef: profile?.brainRef ?? '',
-                      ),
-                    ],
-                  ],
-                ),
-                if (brainBase.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      brainBase,
-                      style: laUi.micro.copyWith(color: context.shellMuted),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          _Section(
-            label: l10n.contextSampling,
-            child: Text(sampling, style: laUi.compact),
-          ),
-          _Section(
-            label: l10n.contextPersona,
-            child: Text(
-              persona,
-              maxLines: 8,
-              overflow: TextOverflow.ellipsis,
-              style: laUi.compact.copyWith(
-                color: persona.isEmpty ? context.shellMuted : null,
+          if (deviceHuman)
+            Padding(
+              padding: ShellTokens.sectionPadding,
+              child: HumanProfileSection(
+                profile: display,
+                onAvatar: profile == null
+                    ? (_) {}
+                    : (final avatar) {
+                        unawaited(
+                          service.updateActor(
+                            actorId: widget.actorId,
+                            avatar: avatar,
+                          ),
+                        );
+                      },
               ),
             ),
-          ),
+          if (!deviceHuman) ...[
+            _Section(
+              label: l10n.contextBrain,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          brainLabel,
+                          style: laUi.compact,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (brainBase.isNotEmpty) ...[
+                        const SizedBox(width: 6),
+                        BrainHealthDot(
+                          key: const ValueKey('shell.context.brain.health'),
+                          brainRef: profile?.brainRef ?? '',
+                        ),
+                      ],
+                    ],
+                  ),
+                  if (brainBase.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(
+                        brainBase,
+                        style: laUi.micro.copyWith(color: context.shellMuted),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            _Section(
+              label: l10n.contextSampling,
+              child: Text(sampling, style: laUi.compact),
+            ),
+            _Section(
+              label: l10n.contextPersona,
+              child: Text(
+                persona,
+                maxLines: 8,
+                overflow: TextOverflow.ellipsis,
+                style: laUi.compact.copyWith(
+                  color: persona.isEmpty ? context.shellMuted : null,
+                ),
+              ),
+            ),
+          ],
           // ADR 0129 — project access: the actor's durable grants, the
           // request affordance, and — on the human's own card, once for
           // the realm — the pending access requests with the one-tap

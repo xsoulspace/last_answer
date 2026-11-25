@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:headless_core/headless_core.dart';
 import 'package:lastanswer/common_imports.dart';
+import 'package:lastanswer/data_journal/account_display_name.dart';
 import 'package:lastanswer/data_journal/actor_creation.dart';
 import 'package:lastanswer/data_journal/realm_bot_host.dart';
 import 'package:lastanswer/data_journal/realm_chat_service.dart';
@@ -183,6 +184,174 @@ void main() {
       // Removed from the roster: the worker stops.
       host.syncBots(const <ActorProfile>[]);
       expect(host.isRunning('bot-rebuild'), isFalse);
+    });
+  });
+
+  group('account display name', () {
+    test('prefers the full name, then the short account, never Human', () {
+      expect(
+        accountDisplayNameFrom(fullName: 'Aren Ukvern', user: 'antonio'),
+        'Aren Ukvern',
+      );
+      expect(accountDisplayNameFrom(user: 'antonio'), 'antonio');
+      expect(accountDisplayNameFrom(username: 'arenukvern'), 'arenukvern');
+      expect(
+        accountDisplayNameFrom(fullName: '  ', user: 'Human', username: ''),
+        isNull,
+      );
+    });
+  });
+
+  group('device human identity', () {
+    test(
+      'a human write drops brain fields; a model write keeps them',
+      () async {
+        final world = await _hermeticWorld();
+        final roster = ActorRoster(replicaId: 'tester');
+        const human = ActorProfile(
+          actorId: 'human-tester',
+          displayName: 'arenukvern',
+          kind: ActorKind.human,
+          brainRef: 'local:qwen',
+          role: 'operator',
+          systemPrompt: 'not a persona',
+        );
+        roster.upsert(human);
+        await world.registerActor(
+          human.actorId,
+          displayName: human.displayName,
+          actorKind: 'human',
+          brainRef: human.brainRef,
+          role: human.role,
+          systemPrompt: human.systemPrompt,
+          brainSet: const ['cast-a'],
+          selfBind: 'allow',
+        );
+
+        final kept = await updateActorIdentity(
+          roster: roster,
+          world: world,
+          actorId: human.actorId,
+          displayName: 'arenukvern',
+          role: 'coder',
+          systemPrompt: 'still no',
+          brainRef: 'local:lfm',
+          brainSet: const ['cast-b'],
+          selfBind: 'deny',
+          deviceHuman: true,
+        );
+        expect(kept.displayName, 'arenukvern');
+        expect(kept.brainRef, '');
+        expect(kept.role, '');
+        expect(kept.systemPrompt, '');
+        final record = await world.store.read('realm_actors', human.actorId);
+        expect(record!['brainRef'], '');
+        expect(record['brainCast'], '');
+        expect(record['role'], '');
+        expect(record['systemPrompt'], '');
+        expect(record['brainSet'], isEmpty);
+        expect(record.containsKey('selfBind'), isFalse);
+
+        final toby = await createActorIdentity(
+          roster: roster,
+          world: world,
+          displayName: 'Toby',
+          kind: ActorKind.model,
+          brainRef: 'local:qwen',
+          role: 'researcher',
+          systemPrompt: 'You are Toby.',
+        );
+        final edited = await updateActorIdentity(
+          roster: roster,
+          world: world,
+          actorId: toby.actorId,
+          brainRef: 'local:lfm',
+          role: 'reviewer',
+        );
+        expect(edited.brainRef, 'local:lfm');
+        expect(edited.role, 'reviewer');
+        expect(edited.systemPrompt, 'You are Toby.');
+      },
+    );
+
+    test('boot names a mint Human from the account and leaves a chosen '
+        'name, while clearing only the human mind', () async {
+      final world = await _hermeticWorld();
+      final roster = ActorRoster(replicaId: 'tester');
+      roster.upsert(
+        const ActorProfile(
+          actorId: 'human-tester',
+          displayName: 'arenukvern',
+          kind: ActorKind.human,
+          brainRef: 'local:qwen',
+          role: 'operator',
+          systemPrompt: 'nope',
+        ),
+      );
+      roster.upsert(
+        const ActorProfile(
+          actorId: 'toby',
+          displayName: 'Toby',
+          kind: ActorKind.model,
+          brainRef: 'local:qwen',
+          role: 'researcher',
+        ),
+      );
+      final service = RealmChatService(
+        debugWorldOverride: world,
+        debugRosterOverride: roster,
+        debugStartBotDispatcher: false,
+        debugAccountName: 'Aren Ukvern',
+      );
+      addTearDown(service.dispose);
+      await service.ensureReady();
+
+      final human = roster.get(service.humanActorId!)!;
+      expect(human.displayName, 'arenukvern');
+      expect(human.brainRef, '');
+      expect(human.role, '');
+      expect(human.systemPrompt, '');
+      expect(roster.get('toby')!.brainRef, 'local:qwen');
+      expect(roster.get('toby')!.role, 'researcher');
+
+      expect(
+        await service.updateActor(
+          actorId: human.actorId,
+          brainRef: 'local:lfm',
+          role: 'coder',
+          systemPrompt: 'still no',
+          displayName: 'arenukvern',
+        ),
+        isTrue,
+      );
+      expect(roster.get(human.actorId)!.brainRef, '');
+      expect(roster.get(human.actorId)!.displayName, 'arenukvern');
+      expect(
+        await service.updateActor(
+          actorId: 'toby',
+          brainRef: 'local:lfm',
+          role: 'reviewer',
+        ),
+        isTrue,
+      );
+      expect(roster.get('toby')!.brainRef, 'local:lfm');
+      expect(roster.get('toby')!.role, 'reviewer');
+    });
+
+    test('a fresh human takes the account name once', () async {
+      final world = await _hermeticWorld();
+      final roster = ActorRoster(replicaId: 'tester');
+      final service = RealmChatService(
+        debugWorldOverride: world,
+        debugRosterOverride: roster,
+        debugStartBotDispatcher: false,
+        debugAccountName: 'Aren Ukvern',
+      );
+      addTearDown(service.dispose);
+      await service.ensureReady();
+      expect(roster.get(service.humanActorId!)!.displayName, 'Aren Ukvern');
+      expect(roster.get(service.humanActorId!)!.kind, ActorKind.human);
+      expect(roster.get(service.humanActorId!)!.brainRef, '');
     });
   });
 
@@ -592,10 +761,7 @@ void main() {
       expect(service.retiredInfo('retired-two'), isNull);
       expect(service.retiredRows.containsKey('retired-two'), isFalse);
       expect(roster.get('retired-two')?.displayName, 'Retired Two');
-      expect(
-        roster.get('retired-two')?.brainRef,
-        'cast:modelscope_qwen38max',
-      );
+      expect(roster.get('retired-two')?.brainRef, 'cast:modelscope_qwen38max');
     });
   });
 }

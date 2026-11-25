@@ -61,6 +61,39 @@ void main() {
       expect(decoded.providers['p']?.models, ['m']);
     });
 
+    test('session options round-trip and skip a malformed agent', () {
+      const config = AgentPlatformConfig(
+        sessionOptions: {
+          'antigravity': AcpSessionPreference(
+            mode: 'plan',
+            config: {'model': 'b'},
+            currentModeId: 'plan',
+            modes: [AcpAdvertisedMode(id: 'plan', name: 'Plan')],
+            options: [
+              AcpAdvertisedOption(
+                id: 'model',
+                name: 'Model',
+                currentValue: 'b',
+                choices: [AcpAdvertisedChoice(value: 'b', name: 'B')],
+              ),
+            ],
+          ),
+        },
+      );
+      final decoded = AgentPlatformConfig.decode(config.encode());
+      final saved = decoded.sessionOptions['antigravity'];
+      expect(saved?.mode, 'plan');
+      expect(saved?.config['model'], 'b');
+      expect(saved?.options.single.choices.single.value, 'b');
+
+      final mixed = AgentPlatformConfig.decode(
+        '{"version":1,"sessionOptions":{"bad":[1],'
+        '"grok":{"config":{"model":"x"}}}}',
+      );
+      expect(mixed.sessionOptions.keys, ['grok']);
+      expect(mixed.sessionOptions['grok']?.config['model'], 'x');
+    });
+
     test('non-object document throws a named error', () {
       expect(
         () => AgentPlatformConfig.decode('[1,2]'),

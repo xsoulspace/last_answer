@@ -265,8 +265,7 @@ final class RealmWorld {
             .cast<String>(),
         ...(record['participants'] as List? ?? const <Object?>[])
             .cast<String>(),
-      }.toList()
-        ..sort();
+      }.toList()..sort();
       final lastBeat = beats.isEmpty
           ? priorLast
           : (beats.last['beat']! as int) > priorLast
@@ -342,8 +341,7 @@ final class RealmWorld {
       final next = <String>{
         for (final id in participants)
           if (stale.hasMatch(id)) stableActorId else id,
-      }.toList()
-        ..sort();
+      }.toList()..sort();
       final row = entry.value;
       await store.transact(
         (tx) => tx.put('threads', entry.key, <String, Object?>{
@@ -373,8 +371,8 @@ final class RealmWorld {
       await _journal.close(actor: actor, threadId: threadId);
       return;
     }
-    final participants =
-        (row['participants'] as List? ?? const <Object?>[]).cast<String>();
+    final participants = (row['participants'] as List? ?? const <Object?>[])
+        .cast<String>();
     if (!participants.contains(actor.actor)) {
       throw const DurableRealmRefusal('thread_close_not_participant');
     }
@@ -421,6 +419,7 @@ final class RealmWorld {
     String? avatar,
     List<String>? brainSet,
     String? selfBind,
+    bool clearMind = false,
   }) async {
     await store.transact((tx) {
       final existing = tx.get('realm_actors', actorId);
@@ -450,33 +449,46 @@ final class RealmWorld {
         'actorKind': actorKind.isNotEmpty
             ? actorKind
             : existing?['actorKind'] as String? ?? '',
-        'brainRef': brainRef.isNotEmpty
-            ? brainRef
-            : existing?['brainRef'] as String? ?? '',
+        'brainRef': clearMind
+            ? ''
+            : (brainRef.isNotEmpty
+                  ? brainRef
+                  : existing?['brainRef'] as String? ?? ''),
         // The daemon plane binds on `brainCast` (daemon_actor_loops),
         // while LA edits `brainRef`: a `cast:` brain therefore writes
         // BOTH, so what the owner edited in LA is what the daemon
         // drives (the black-hole law, 2026-11-16). Other brains keep
-        // the durable cast untouched.
-        'brainCast': brainRef.startsWith('cast:')
-            ? brainRef.substring('cast:'.length)
-            : existing?['brainCast'] as String? ?? '',
-        'role': role.isNotEmpty ? role : existing?['role'] as String? ?? '',
+        // the durable cast untouched. clearMind is the device human:
+        // a person has no cast.
+        'brainCast': clearMind
+            ? ''
+            : (brainRef.startsWith('cast:')
+                  ? brainRef.substring('cast:'.length)
+                  : existing?['brainCast'] as String? ?? ''),
+        'role': clearMind
+            ? ''
+            : (role.isNotEmpty ? role : existing?['role'] as String? ?? ''),
         // The persona is nullable ON PURPOSE: null = untouched (a plain
         // re-register preserves), '' = cleared by an owner-approved
         // profile edit. The other fields keep their isNotEmpty convention.
-        'systemPrompt':
-            systemPrompt ?? existing?['systemPrompt'] as String? ?? '',
+        'systemPrompt': clearMind
+            ? ''
+            : (systemPrompt ?? existing?['systemPrompt'] as String? ?? ''),
         // ADR 0143 — the actor's own ordered model subset (its
         // self-bind scope and policy): null preserves, a list (possibly
         // empty = back to the world policy) replaces whole. The
         // selfBind override keeps the isNotEmpty convention.
-        if (brainSet != null)
+        // clearMind writes an empty set and drops selfBind (put
+        // replaces the row, so omitting the key clears it).
+        if (clearMind)
+          'brainSet': <String>[]
+        else if (brainSet != null)
           'brainSet': [
             for (final entry in brainSet)
               if (entry.trim().isNotEmpty) entry.trim(),
           ],
-        if (selfBind != null && selfBind.isNotEmpty) 'selfBind': selfBind,
+        if (!clearMind && selfBind != null && selfBind.isNotEmpty)
+          'selfBind': selfBind,
         if (existing?['projects'] != null) 'projects': existing!['projects'],
         if (existing?['lastThreadId'] != null)
           'lastThreadId': existing!['lastThreadId'],
@@ -518,19 +530,52 @@ final class RealmWorldSession {
 
   /// Says one beat into a thread under this actor's identity; returns
   /// the beat number (the harness session's `say` shape).
+  ///
+  /// [addressedReply] is the dispatcher path: this actor was named on a
+  /// beat and is answering it. The reply speaks with the thread's
+  /// project as the current project so a seat-sealed room is visible.
+  /// [projectRoot] stays this actor's own root, so the reply does not
+  /// add that project to the durable grant set.
   Future<int> say(
     String threadId,
     String text, {
     List<String> addressedTo = const <String>[],
     int? replyTo,
+    bool addressedReply = false,
+    List<Map<String, Object?>> attachments = const [],
   }) async {
+    final speaking = addressedReply
+        ? await _authorityOnThreadProject(threadId)
+        : authority;
     final result = await world.conversation().say(
-      actor: authority,
+      actor: speaking,
       threadId: threadId,
       text: text,
       addressedTo: addressedTo,
       replyTo: replyTo,
+      attachments: attachments,
     );
     return result['beat']! as int;
+  }
+
+  /// The authority for one addressed reply. A realm-sealed thread, or a
+  /// thread already in this actor's project, keeps [authority].
+  Future<ProfileActorAuthority> _authorityOnThreadProject(
+    String threadId,
+  ) async {
+    final row = await world.store.read('threads', threadId);
+    final project = row?['projectId'];
+    if (project is! String ||
+        project.isEmpty ||
+        project == authority.projectId) {
+      return authority;
+    }
+    return ProfileActorAuthority(
+      actor: authority.actor,
+      conversationId: authority.conversationId,
+      actorReference: authority.actorReference,
+      projectId: project,
+      projectRoot: authority.projectRoot,
+    );
   }
 }

@@ -667,7 +667,38 @@ class SIt extends S {
 
   @override
   String get agentServersEmptyHint =>
-      'Nessun server personalizzato. Gli agenti noti (Gemini CLI, Codex CLI, Pi, Claude Code ACP) vengono rilevati automaticamente su desktop.';
+      'Nessun server personalizzato. Installa Antigravity qui, oppure usa un agente già presente su questo computer (Codex CLI, Pi, Claude Code ACP, Grok).';
+
+  @override
+  String get agentAntigravityInstall => 'Installa Antigravity';
+
+  @override
+  String get agentAntigravitySignIn => 'Accedi ad Antigravity';
+
+  @override
+  String get agentAntigravityInstalling => 'Installazione di Antigravity…';
+
+  @override
+  String get agentAntigravityHashMismatch =>
+      'Il download di Antigravity non corrisponde all\'hash del registro.';
+
+  @override
+  String get agentAntigravitySignedIn => 'Accesso ad Antigravity eseguito.';
+
+  @override
+  String get agentAntigravityAuthUnavailable =>
+      'Antigravity non ha offerto un metodo di accesso.';
+
+  @override
+  String get agentSessionMode => 'Modo';
+
+  @override
+  String get agentSessionOptionsHint =>
+      'Vale per la prossima sessione e per quella già aperta.';
+
+  @override
+  String get agentSessionOptionsEmpty =>
+      'Modello, ragionamento e modalità compaiono qui dopo la prima sessione.';
 
   @override
   String get agentServerNameHint => 'nome';
@@ -2366,6 +2397,10 @@ class SIt extends S {
 
   @override
   String get actorsYou => 'tu';
+
+  @override
+  String get actorsHumanNameAutomatic =>
+      'Il nome segue l\'account di questo dispositivo.';
 
   @override
   String get inboxQueuedReason =>

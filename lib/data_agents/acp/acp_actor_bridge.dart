@@ -12,12 +12,12 @@
 ///   addressed to the bridge actor, authored by someone else, and its
 ///   beat number is past the cursor. Unaddressed beats and the bridge's
 ///   own beats never prompt.
-/// - One turn, one beat: the prompt turn's text deltas are aggregated
-///   into ONE said beat under the actor's own journal identity
+/// - One turn, one beat: the prompt streams into one in-memory turn
+///   (thoughts, prose, tools, plan, host observations) and is said ONCE
+///   under the actor's own journal identity
 ///   (`world.sessionFor(actorId).say`), addressed back to the asking
-///   author. Tool statuses ride as compact trailing journal lines
-///   (`· tool: <name> <status>`) — the agent's own facts, never
-///   invention. An empty turn says nothing (never an empty beat).
+///   author. Beat text is spoken prose. Activity rides an `acp-turn`
+///   attachment. An empty turn says nothing (never an empty beat).
 /// - Reject-first permissions: an agent `session/request_permission`
 ///   becomes an [InboxPermission] row in [AcpBridgeRegistry] with the
 ///   bridge actor's attribution, so the room's 0c interrupt card
@@ -25,20 +25,33 @@
 ///   exactly-once request and REMOVES the row. A stopping bridge
 ///   rejects its still-open requests (an unanswered request must never
 ///   outlive the loop that owns it).
-/// - One runtime per bridge: the transport starts lazily on the first
-///   prompt turn and is reused; a failed start is named in the room as
-///   the actor's own error line and retried on the next addressed beat.
+/// - One runtime per actor: the first live bridge owns the transport.
+///   A second bridge for that actor stays stopped, so its wake loop
+///   never prompts. The process starts lazily on the first prompt
+///   and is reused; a failed start is named in the room as the actor's
+///   own error line and retried on the next addressed beat.
+/// - One claim per beat, one session per shot: the turn claims
+///   `threadId#beat#actorId` before it prompts. The loser does not
+///   start a runtime. The claim settles when the turn finishes and
+///   releases when it fails before the say. The ACP session continues
+///   only while the new cut is a strict extension of the beats that
+///   session was shown. A fork or a window slide opens a new session
+///   and sends the whole cut.
 /// - v1 runway (named, not silent): the cursor lives in memory only —
 ///   an app restart re-binds at the newest beat and does not replay
 ///   addressed beats said while the bridge was down; prompt turns are
-///   serialized per bridge (no concurrent turns); plan entries stream
-///   but are not journaled.
+///   serialized per bridge (no concurrent turns); the live turn is
+///   memory only and is cleared before the settled say.
 library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show ChangeNotifier, Listenable;
 import 'package:lastanswer/data_agents/acp/acp_bridge_registry.dart';
 import 'package:lastanswer/data_agents/acp/acp_bridge_transport.dart';
+import 'package:lastanswer/data_agents/acp/acp_shot_cut.dart';
+import 'package:lastanswer/data_agents/acp/acp_shot_session.dart';
+import 'package:lastanswer/data_agents/acp/acp_turn_claim.dart';
 import 'package:lastanswer/data_agents/acp/acp_turn_worker.dart';
 import 'package:lastanswer/data_journal/realm_chat_service.dart';
 import 'package:lastanswer/data_journal/realm_world.dart';
@@ -96,7 +109,8 @@ final class AcpActorBridge implements AcpTurnWorker {
   int _cursor = 0;
   bool _cursorSeeded = false;
   bool _running = false;
-  bool _sessionReady = false;
+  bool _processReady = false;
+  bool _shotsHydrated = false;
   bool _scanning = false;
   bool _rescan = false;
   int _permissionSeq = 0;
@@ -104,6 +118,24 @@ final class AcpActorBridge implements AcpTurnWorker {
   String? _turnThread;
   StreamSubscription<AcpBridgePermissionRequest>? _permissionSub;
   final List<String> _openPermissionIds = <String>[];
+  final List<AcpShotSession> _shots = <AcpShotSession>[];
+  final Set<String> _openSessions = <String>{};
+  final _TurnActivity _activity = _TurnActivity();
+  final AcpTurnFolder _folder = AcpTurnFolder();
+  AcpNarration _narration = AcpNarration(
+    state: AcpNarrationState.idle,
+    since: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+  );
+  AcpLiveTurn? _live;
+
+  @override
+  Listenable get activity => _activity;
+
+  @override
+  AcpNarration get narration => _narration;
+
+  @override
+  AcpLiveTurn? get liveTurn => _live;
 
   /// The bridge's lifecycle word.
   AcpBridgeStatus get status => _status;
@@ -127,6 +159,7 @@ final class AcpActorBridge implements AcpTurnWorker {
   /// addressed beats in [threadId]. A host-driven worker does not scan.
   void start(final RealmChatService service) {
     if (hostDriven || threadId == null || _running) return;
+    if (_anotherBridgeIsLive) return;
     _running = true;
     _service = service;
     service.addListener(_onServiceChanged);
@@ -136,11 +169,19 @@ final class AcpActorBridge implements AcpTurnWorker {
 
   /// Arms a host-driven worker: permission cards and the registry, no
   /// journal scan. The host delivers beats through [handleBeat].
+  /// A second live bridge for this actor stays stopped. Its wake loop
+  /// skips a worker that is not running, so it never opens a session.
   void arm() {
     if (_running) return;
+    if (_anotherBridgeIsLive) return;
     _running = true;
     _listenForPermissions();
     AcpBridgeRegistry.register(this);
+  }
+
+  bool get _anotherBridgeIsLive {
+    final live = AcpBridgeRegistry.liveFor(actorId);
+    return live != null && !identical(live, this);
   }
 
   /// One addressed beat from the actor host. The beat names the room.
@@ -150,7 +191,12 @@ final class AcpActorBridge implements AcpTurnWorker {
     final thread = '${beat['threadId'] ?? ''}'.trim();
     final author = '${beat['author'] ?? ''}'.trim();
     final text = '${beat['text'] ?? ''}'.trim();
-    if (thread.isEmpty || author.isEmpty || author == actorId || text.isEmpty) {
+    final number = beat['beat'];
+    if (thread.isEmpty ||
+        author.isEmpty ||
+        author == actorId ||
+        text.isEmpty ||
+        number is! int) {
       return;
     }
     final addressed = beat['addressedTo'];
@@ -160,7 +206,13 @@ final class AcpActorBridge implements AcpTurnWorker {
       return;
     }
     _turnThread = thread;
-    await _runTurn(text, author);
+    final parent = beat['replyTo'];
+    await _runTurn(
+      text,
+      author,
+      beatNumber: number,
+      replyTo: parent is int ? parent : null,
+    );
   }
 
   void _listenForPermissions() {
@@ -194,10 +246,12 @@ final class AcpActorBridge implements AcpTurnWorker {
         _lastError = '$error';
       }
     }
-    for (final sessionId in List<String>.of(_openPermissionIds)) {
-      AcpBridgeRegistry.removePermission(sessionId);
-    }
+    List<String>.of(
+      _openPermissionIds,
+    ).forEach(AcpBridgeRegistry.removePermission);
     _openPermissionIds.clear();
+    _live = null;
+    _setNarration(AcpNarrationState.idle);
     AcpBridgeRegistry.unregister(this);
     try {
       await transport.stop();
@@ -272,65 +326,368 @@ final class AcpActorBridge implements AcpTurnWorker {
       if (!addressed.contains(actorId)) continue; // not for me
       final text = '${beat['text'] ?? ''}'.trim();
       if (text.isEmpty) continue; // nothing to carry
-      await _runTurn(text, author);
+      final parent = beat['replyTo'];
+      await _runTurn(
+        text,
+        author,
+        beatNumber: number,
+        replyTo: parent is int ? parent : null,
+      );
     }
   }
 
-  /// One prompt turn: send the beat text, aggregate the deltas, and say
-  /// ONE attributed beat back (tool statuses as compact trailing lines).
-  Future<void> _runTurn(final String prompt, final String author) async {
+  /// One prompt turn: fold the stream into a live turn, then say ONE
+  /// attributed beat. Beat text is prose. Activity rides the attachment.
+  /// The claim is taken before the transport opens a session. The loser
+  /// returns without a session and without a say. The prompt is the cut
+  /// of this beat, or only its suffix when a live shot already holds
+  /// the prefix.
+  Future<void> _runTurn(
+    final String prompt,
+    final String author, {
+    required final int beatNumber,
+    final int? replyTo,
+  }) async {
+    var claimed = false;
+    var said = false;
+    var sent = false;
+    AcpShotCut? cut;
+    String? sessionId;
+    String? replaceSessionId;
     try {
-      await _ensureSession();
-      final text = StringBuffer();
-      final toolLines = <String>[];
-      await for (final update in transport.send(prompt)) {
+      claimed = await _takeClaim(beatNumber);
+      if (!claimed) return;
+      _folder.clear();
+      _live = null;
+      _setNarration(AcpNarrationState.thinking);
+      cut = await _cutFor(
+        beatNumber,
+        author: author,
+        text: prompt,
+        replyTo: replyTo,
+      );
+      final opened = await _openShot(cut);
+      sessionId = opened.sessionId;
+      replaceSessionId = opened.replaceSessionId;
+      await for (final update in transport.send(
+        opened.prompt,
+        sessionId: opened.sessionId,
+      )) {
         if (!_running) break;
-        final delta = update.textDelta;
-        if (delta != null && delta.isNotEmpty) text.write(delta);
-        final message = update.message;
-        if (message != null && message.isNotEmpty) {
-          final status = update.toolStatus ?? '';
-          toolLines.add(
-            status.isEmpty ? '· tool: $message' : '· tool: $message $status',
-          );
-        }
-        // planEntries: streamed but not journaled in v1 (named runway).
+        _folder.applyUpdate(update);
+        _publishLive();
       }
-      final composed = <String>[
-        if (text.toString().trim().isNotEmpty) text.toString().trim(),
-        ...toolLines,
-      ];
-      if (composed.isEmpty) return; // an empty turn says nothing
-      await _say(composed.join('\n'), author);
+      if (!_running) {
+        _live = null;
+        _setNarration(AcpNarrationState.idle);
+        return;
+      }
+      sent = true;
+      final snap = _folder.snapshot();
+      if (snap.saysNothing) {
+        _live = null;
+        _setNarration(AcpNarrationState.listening);
+        said = true;
+        return;
+      }
+      final text = snap.prose.trim().isEmpty ? ' ' : snap.prose.trim();
+      final attachments = snap.needsAttachment
+          ? <Map<String, Object?>>[snap.attachment()]
+          : const <Map<String, Object?>>[];
+      // The settled beat is the only copy. The gap is this local await.
+      _live = null;
+      _activity.poke();
+      await _say(
+        text,
+        author,
+        beatNumber: beatNumber,
+        attachments: attachments,
+      );
+      said = true;
+      _setNarration(AcpNarrationState.listening);
     } on Object catch (error) {
+      _live = null;
       _lastError = '$error';
       if (_status == AcpBridgeStatus.starting) _status = AcpBridgeStatus.error;
-      if (!_running) return;
+      _setNarration(AcpNarrationState.failed, detail: '$error');
+      if (!_running || !claimed) return;
       // Honest attributed failure — the room sees the named error, never
-      // silence after being addressed.
-      await _say('· acp bridge error: $error', author);
+      // silence after being addressed. A second refusal stays on
+      // [lastError]; it must not escape the turn. This line is not an
+      // acp-turn beat. The error line keeps the claim: the beat was
+      // answered. A failed error-say releases it.
+      try {
+        await _say(
+          '· acp bridge error: $error',
+          author,
+          beatNumber: beatNumber,
+        );
+        said = true;
+      } on Object catch (sayError) {
+        _lastError = '$sayError';
+      }
+    } finally {
+      if (claimed) {
+        try {
+          if (said) {
+            await _settleClaim(beatNumber);
+            final shown = cut;
+            final bound = sessionId;
+            if (sent && shown != null && bound != null) {
+              await _commitShot(
+                sessionId: bound,
+                cut: shown,
+                replaceSessionId: replaceSessionId,
+              );
+            }
+          } else {
+            await _releaseClaim(beatNumber);
+          }
+        } on Object catch (error) {
+          _lastError = '$error';
+        }
+      }
     }
   }
 
-  /// Lazy one-runtime-per-bridge session: start + newSession run once;
-  /// a failed start retries on the next addressed beat (the error is
+  /// The cut for [beatNumber]. A missing projection, or a beat the
+  /// projection has not folded yet, falls back to this beat alone so
+  /// the turn still answers.
+  Future<AcpShotCut> _cutFor(
+    final int beatNumber, {
+    required final String author,
+    required final String text,
+    final int? replyTo,
+  }) async {
+    final fallback = AcpShotBeat(
+      number: beatNumber,
+      author: author,
+      text: text,
+      replyTo: replyTo,
+    );
+    final speaking = _speaking;
+    final thread = _claimThread;
+    if (speaking == null || thread == null) {
+      return projectAcpShot(<AcpShotBeat>[fallback]);
+    }
+    try {
+      final rows = await speaking.projection.beatsOfThread(thread);
+      final beats = <AcpShotBeat>[
+        for (final row in rows)
+          if (row['beat'] is int)
+            AcpShotBeat(
+              number: row['beat']! as int,
+              author: '${row['author'] ?? ''}',
+              text: '${row['text'] ?? ''}',
+              replyTo: row['replyTo'] is int ? row['replyTo']! as int : null,
+            ),
+      ];
+      if (!beats.any((final beat) => beat.number == beatNumber)) {
+        beats.add(fallback);
+      }
+      final spine = acpReplySpine(beats, beatNumber);
+      if (spine.isEmpty) return projectAcpShot(<AcpShotBeat>[fallback]);
+      return projectAcpShot(spine);
+    } on Object {
+      return projectAcpShot(<AcpShotBeat>[fallback]);
+    }
+  }
+
+  /// Chooses the session and the prompt bytes for [cut].
+  Future<({String sessionId, String prompt, String? replaceSessionId})>
+  _openShot(final AcpShotCut cut) async {
+    await _hydrateShots();
+    final full = renderAcpShot(cut);
+    final match = longestExtendingShot(_shots, cut.numbers);
+    if (match != null && _openSessions.contains(match.sessionId)) {
+      return (
+        sessionId: match.sessionId,
+        prompt: renderAcpShot(cut, prefix: match.shown.length),
+        replaceSessionId: null,
+      );
+    }
+    await _ensureProcess();
+    if (match != null) {
+      try {
+        final confirmed = await transport.resume(
+          match.sessionId,
+          workingDirectory: workingDirectory,
+        );
+        _openSessions.add(confirmed);
+        return (
+          sessionId: confirmed,
+          prompt: renderAcpShot(cut, prefix: match.shown.length),
+          replaceSessionId: confirmed == match.sessionId
+              ? null
+              : match.sessionId,
+        );
+      } on Object {
+        final id = await transport.newSession(workingDirectory);
+        _openSessions.add(id);
+        return (sessionId: id, prompt: full, replaceSessionId: match.sessionId);
+      }
+    }
+    final id = await transport.newSession(workingDirectory);
+    _openSessions.add(id);
+    return (sessionId: id, prompt: full, replaceSessionId: null);
+  }
+
+  Future<void> _hydrateShots() async {
+    if (_shotsHydrated) return;
+    final speaking = _speaking;
+    final thread = _claimThread;
+    if (speaking == null || thread == null) return;
+    final loaded = await speaking.store.transact(
+      (final tx) => readAcpShotSessions(tx, threadId: thread, actorId: actorId),
+    );
+    _shots.addAll(loaded);
+    _shotsHydrated = true;
+  }
+
+  Future<void> _commitShot({
+    required final String sessionId,
+    required final AcpShotCut cut,
+    final String? replaceSessionId,
+  }) async {
+    final speaking = _speaking;
+    final thread = _claimThread;
+    if (speaking == null || thread == null || cut.shown.isEmpty) return;
+    final session = AcpShotSession(
+      threadId: thread,
+      actorId: actorId,
+      sessionId: sessionId,
+      shown: cut.numbers,
+      tip: cut.numbers.last,
+    );
+    await speaking.store.transact((final tx) {
+      if (replaceSessionId != null && replaceSessionId != sessionId) {
+        removeAcpShotSession(
+          tx,
+          threadId: thread,
+          actorId: actorId,
+          sessionId: replaceSessionId,
+        );
+      }
+      putAcpShotSession(tx, session);
+    });
+    _shots.removeWhere(
+      (final shot) =>
+          shot.sessionId == sessionId || shot.sessionId == replaceSessionId,
+    );
+    _shots.add(session);
+  }
+
+  void _publishLive() {
+    final snap = _folder.snapshot();
+    final thread = _turnThread ?? threadId;
+    _live = thread == null || snap.segments.isEmpty
+        ? null
+        : AcpLiveTurn(
+            actorId: actorId,
+            threadId: thread,
+            segments: snap.segments,
+          );
+    _setNarration(
+      AcpNarrationState.generating,
+      detail: _folder.activeToolTitle,
+    );
+  }
+
+  void _setNarration(final AcpNarrationState state, {final String? detail}) {
+    if (_narration.state != state || _narration.detail != detail) {
+      _narration = AcpNarration(
+        state: state,
+        since: DateTime.now().toUtc(),
+        detail: detail,
+      );
+    }
+    _activity.poke();
+  }
+
+  /// Starts the agent process once. Sessions open later, one per shot.
+  /// A failed start retries on the next addressed beat (the error is
   /// named, never swallowed).
-  Future<void> _ensureSession() async {
-    if (_sessionReady) return;
+  Future<void> _ensureProcess() async {
+    if (_processReady) return;
     _status = AcpBridgeStatus.starting;
     await transport.start();
-    await transport.newSession(workingDirectory);
-    _sessionReady = true;
+    _processReady = true;
     _status = AcpBridgeStatus.ready;
   }
 
-  Future<void> _say(final String text, final String author) async {
-    final speaking = world ?? _service?.world;
+  RealmWorld? get _speaking => world ?? _service?.world;
+
+  String? get _claimThread {
     final thread = _turnThread ?? threadId;
-    if (speaking == null || thread == null || thread.isEmpty) return;
+    if (thread == null || thread.isEmpty) return null;
+    return thread;
+  }
+
+  Future<bool> _takeClaim(final int beatNumber) {
+    final speaking = _speaking;
+    final thread = _claimThread;
+    if (speaking == null || thread == null) {
+      return Future<bool>.value(false);
+    }
+    return speaking.store.transact(
+      (final tx) => takeAcpTurnClaim(
+        tx,
+        threadId: thread,
+        beat: beatNumber,
+        actorId: actorId,
+        now: DateTime.now().toUtc(),
+      ),
+    );
+  }
+
+  Future<void> _settleClaim(final int beatNumber) {
+    final speaking = _speaking;
+    final thread = _claimThread;
+    if (speaking == null || thread == null) return Future<void>.value();
+    return speaking.store.transact((final tx) {
+      settleAcpTurnClaim(
+        tx,
+        threadId: thread,
+        beat: beatNumber,
+        actorId: actorId,
+        now: DateTime.now().toUtc(),
+      );
+    });
+  }
+
+  Future<void> _releaseClaim(final int beatNumber) {
+    final speaking = _speaking;
+    final thread = _claimThread;
+    if (speaking == null || thread == null) return Future<void>.value();
+    return speaking.store.transact((final tx) {
+      releaseAcpTurnClaim(
+        tx,
+        threadId: thread,
+        beat: beatNumber,
+        actorId: actorId,
+      );
+    });
+  }
+
+  Future<void> _say(
+    final String text,
+    final String author, {
+    required final int beatNumber,
+    final List<Map<String, Object?>> attachments = const [],
+  }) async {
+    final speaking = _speaking;
+    final thread = _claimThread;
+    if (speaking == null || thread == null) return;
     await speaking
         .sessionFor(actorId)
-        .say(thread, text, addressedTo: <String>[author]);
+        .say(
+          thread,
+          text,
+          addressedTo: <String>[author],
+          addressedReply: true,
+          replyTo: beatNumber,
+          attachments: attachments,
+        );
   }
 
   void _onPermissionRequest(final AcpBridgePermissionRequest request) {
@@ -361,4 +718,10 @@ final class AcpActorBridge implements AcpTurnWorker {
       ),
     );
   }
+}
+
+/// [ChangeNotifier.notifyListeners] is protected, so the chat poke
+/// stays inside the subclass.
+final class _TurnActivity extends ChangeNotifier {
+  void poke() => notifyListeners();
 }

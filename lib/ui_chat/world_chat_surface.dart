@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:headless_core/headless_core.dart';
 import 'package:lastanswer/common_imports.dart';
+import 'package:lastanswer/data_agents/acp/acp_live_turn.dart';
 import 'package:lastanswer/data_agents/config/provider_configuration.dart';
 import 'package:lastanswer/data_agents/config/subscription_provider.dart';
 import 'package:lastanswer/data_journal/beat_linkify.dart';
@@ -14,9 +15,11 @@ import 'package:lastanswer/data_journal/work_thread_spawn.dart';
 import 'package:lastanswer/data_journal/world_state_service.dart';
 import 'package:lastanswer/ecs_plugins/conversation/conversation_spaces.dart';
 import 'package:lastanswer/ecs_world/world.dart';
+import 'package:lastanswer/ui_chat/acp_turn_view.dart';
 import 'package:lastanswer/ui_chat/actor_avatar.dart';
 import 'package:lastanswer/ui_chat/actor_brain.dart';
 import 'package:lastanswer/ui_chat/actor_profile_editor.dart';
+import 'package:lastanswer/ui_chat/human_profile.dart';
 import 'package:lastanswer/ui_chat/channel_members_ui.dart';
 import 'package:lastanswer/ui_chat/media_asset_card.dart';
 import 'package:lastanswer/ui_models/agent_config/agent_config.dart';
@@ -24,6 +27,7 @@ import 'package:lastanswer/ui_shell/landing_inbox.dart';
 import 'package:lastanswer/ui_shell/project_scope_picker.dart';
 import 'package:lastanswer/ui_shell/shell_scope.dart';
 import 'package:lastanswer/ui_shell/shell_theme.dart';
+import 'package:lastanswer/ui_shell/window_drag.dart';
 import 'package:xsoulspace_agentic_host/xsoulspace_agentic_host.dart'
     show
         ActorGrantCaps,
@@ -1328,6 +1332,26 @@ class _ConversationPaneState extends State<_ConversationPane> {
     }
   }
 
+  /// The image panel (and a drop) leaves the composer holding a dead
+  /// text input connection: NSOpenPanel resigns the Flutter view, the
+  /// caret keeps blinking, and keystrokes never arrive. The caption and
+  /// the staged image have to share one send, so put the view back on
+  /// the responder chain and cycle focus — [requestFocus] alone is a
+  /// no-op while the node still thinks it is focused. The draft text
+  /// stays; only the connection is reopened.
+  Future<void> _reopenComposerInput() async {
+    await windowMakeFirstResponder();
+    if (!mounted) return;
+    final node = _composerFocus;
+    final selection = composer.selection;
+    if (node.hasFocus) node.unfocus();
+    WidgetsBinding.instance.addPostFrameCallback((final _) {
+      if (!mounted) return;
+      node.requestFocus();
+      if (selection.isValid) composer.selection = selection;
+    });
+  }
+
   /// The composer field's DROP lane (the messenger law, 2026-11-18):
   /// OS-dragged files stage as pending media — every IMAGE lands (one
   /// entry each), non-media files are skipped quietly (a drag of a
@@ -1369,6 +1393,7 @@ class _ConversationPaneState extends State<_ConversationPane> {
     if (staged == 0 && files.isNotEmpty && mounted) {
       setState(() => _shareError = 'media_share_not_media');
     }
+    if (mounted) await _reopenComposerInput();
   }
 
   Future<void> _send(final String raw) async {
@@ -1748,6 +1773,9 @@ class _ConversationPaneState extends State<_ConversationPane> {
     // pending strip the drop lane fills; nothing sends from a menu.
     if (pick.image) {
       await _pickAndStageImage();
+      // Cancel leaves the same dead connection as a successful pick:
+      // the panel ran either way.
+      if (mounted) await _reopenComposerInput();
       return;
     }
     if (pick.workOrder) {
@@ -2125,10 +2153,30 @@ class _ConversationPaneState extends State<_ConversationPane> {
                   itemCount: 1 + beats.length + (hasOlderBeats ? 1 : 0),
                   itemBuilder: (final context, final index) {
                     if (index == 0) {
-                      return _WorkStrip(
-                        service: service,
-                        threadId: threadId,
-                        participants: participants,
+                      final liveTurns = [
+                        for (final turn in service.acpLiveTurns.values)
+                          if (turn.threadId == threadId &&
+                              participants.contains(turn.actorId))
+                            turn,
+                      ];
+                      return Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          for (final turn in liveTurns)
+                            AcpTurnView(
+                              key: ValueKey(
+                                'worldchat.acpTurn.${turn.actorId}',
+                              ),
+                              segments: turn.segments,
+                              keyPrefix: 'worldchat.acpTurn.${turn.actorId}',
+                            ),
+                          _WorkStrip(
+                            service: service,
+                            threadId: threadId,
+                            participants: participants,
+                          ),
+                        ],
                       );
                     }
                     if (index > beats.length) {
@@ -3177,7 +3225,14 @@ class _ActorCardState extends State<_ActorCard> {
     final other = header.other;
     final channel = header.channel;
     final worldState = context.read<WorldStateService?>();
-    if (_editing && other != null) {
+    final deviceHuman =
+        other != null &&
+        isDeviceHumanProfile(
+          actorId: other.actorId,
+          kind: other.kind,
+          humanActorId: service.humanActorId,
+        );
+    if (_editing && other != null && !deviceHuman) {
       return Container(
         key: const ValueKey('worldchat.actorCard'),
         width: 252,
@@ -3325,7 +3380,7 @@ class _ActorCardState extends State<_ActorCard> {
             spacing: 4,
             runSpacing: 2,
             children: [
-              if (other != null)
+              if (other != null && !deviceHuman)
                 LaButton(
                   key: const ValueKey('worldchat.card.edit'),
                   variant: LaButtonVariant.ghost,
@@ -3618,9 +3673,22 @@ class _MessageRowState extends State<_MessageRow> {
             absPathOverride: mediaRoot(entry['path']),
           ),
     ];
+    final acpTurn = acpTurnOf(widget.attachments);
     final body = Padding(
       padding: const EdgeInsets.only(left: ShellTokens.messageGutter),
-      child: mediaCards.isEmpty
+      child: acpTurn != null && acpTurn.segments.isNotEmpty
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ...mediaCards,
+                AcpTurnBlocks(
+                  segments: acpTurn.segments,
+                  keyPrefix:
+                      'worldchat.acpTurn.${widget.profile.actorId}.${widget.beatSuffix}',
+                ),
+              ],
+            )
+          : mediaCards.isEmpty
           ? mediaBeat == null
                 ? _beatText(context)
                 : MediaAssetCard.fromBeat(

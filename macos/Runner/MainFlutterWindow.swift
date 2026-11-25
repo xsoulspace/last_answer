@@ -51,6 +51,16 @@ class MainFlutterWindow: NSWindow {
       case "zoom":
         self.zoom(nil)
         result(nil)
+      case "makeFirstResponder":
+        // An NSOpenPanel sheet resigns the Flutter view. AppKit does not
+        // hand first responder back, so a focused text field keeps its
+        // caret and drops every key. Become key, then give the view the
+        // responder chain before Dart reopens the text input connection.
+        self.makeKey()
+        if let view = self.contentViewController?.view {
+          self.makeFirstResponder(view)
+        }
+        result(nil)
       default:
         result(FlutterMethodNotImplemented)
       }

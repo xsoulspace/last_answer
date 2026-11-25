@@ -3,6 +3,7 @@ import 'package:lastanswer/common_imports.dart';
 import 'package:lastanswer/data_agents/config/provider_configuration.dart';
 import 'package:lastanswer/ui_models/agent_config/agent_config_persistence.dart';
 import 'package:lastanswer/ui_models/agent_config/agent_config_settings_pane.dart';
+import 'package:lastanswer/ui_models/agent_config/agent_platform_config.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -44,25 +45,21 @@ void main() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 
-  testWidgets(
-    'fresh config renders the servers section with no save pending',
-    (tester) async {
-      final store = AgentConfigStore(
-        persistence: InMemoryAgentConfigPersistence(),
-      );
-      await store.load();
-      await tester.pumpWidget(_wrap(store));
-      await tester.pumpAndSettle();
+  testWidgets('fresh config renders the servers section with no save pending', (
+    tester,
+  ) async {
+    final store = AgentConfigStore(
+      persistence: InMemoryAgentConfigPersistence(),
+    );
+    await store.load();
+    await tester.pumpWidget(_wrap(store));
+    await tester.pumpAndSettle();
 
-      expect(find.byKey(const Key('agent_config.server.add')), findsOneWidget);
-      expect(find.byKey(const Key('agent_config.save')), findsOneWidget);
-      // The duplicated provider/chat-defaults editing is gone (ADR 0032).
-      expect(
-        find.byKey(const Key('agent_config.chat.provider')),
-        findsNothing,
-      );
-    },
-  );
+    expect(find.byKey(const Key('agent_config.server.add')), findsOneWidget);
+    expect(find.byKey(const Key('agent_config.save')), findsOneWidget);
+    // The duplicated provider/chat-defaults editing is gone (ADR 0032).
+    expect(find.byKey(const Key('agent_config.chat.provider')), findsNothing);
+  });
 
   testWidgets('editing a server row and saving persists to the store', (
     tester,
@@ -84,6 +81,128 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(store.config.agentServers['server-1']?.command, 'pi-acp');
+  });
+
+  testWidgets('install is offered when Antigravity is not saved', (
+    tester,
+  ) async {
+    final store = AgentConfigStore(
+      persistence: InMemoryAgentConfigPersistence(),
+    );
+    await store.load();
+    await tester.pumpWidget(_wrap(store));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('agent_config.antigravity.install')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('agent_config.antigravity.signin')),
+      findsNothing,
+    );
+  });
+
+  testWidgets('a saved Antigravity command offers sign in', (tester) async {
+    final store = AgentConfigStore(
+      persistence: InMemoryAgentConfigPersistence(),
+    );
+    await store.load();
+    await store.putAgentServer(
+      'antigravity',
+      const AgentServerConfig(
+        command: '/tmp/agy_acp_server.par',
+        displayName: 'Antigravity',
+      ),
+    );
+    await tester.pumpWidget(_wrap(store));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('agent_config.antigravity.install')),
+      findsNothing,
+    );
+    expect(
+      find.byKey(const Key('agent_config.antigravity.signin')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('advertised session choices save the selected value', (
+    tester,
+  ) async {
+    final store = AgentConfigStore(
+      persistence: InMemoryAgentConfigPersistence(),
+    );
+    await store.load();
+    await store.rememberSessionSurface(
+      'antigravity',
+      const AcpSessionPreference(
+        currentModeId: 'default',
+        modes: [
+          AcpAdvertisedMode(id: 'default', name: 'Default'),
+          AcpAdvertisedMode(id: 'plan', name: 'Plan'),
+        ],
+        options: [
+          AcpAdvertisedOption(
+            id: 'model',
+            name: 'Model',
+            currentValue: 'a',
+            choices: [
+              AcpAdvertisedChoice(value: 'a', name: 'A'),
+              AcpAdvertisedChoice(value: 'b', name: 'B'),
+            ],
+          ),
+        ],
+      ),
+    );
+    await tester.pumpWidget(_wrap(store));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('agent_config.session.antigravity.config.model')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('agent_config.session.grok.mode')),
+      findsNothing,
+    );
+
+    await tester.tap(
+      find.byKey(const Key('agent_config.session.antigravity.config.model.b')),
+    );
+    await tester.pumpAndSettle();
+    expect(store.config.sessionOptions['antigravity']?.config['model'], 'b');
+
+    await tester.tap(
+      find.byKey(const Key('agent_config.session.antigravity.mode.plan')),
+    );
+    await tester.pumpAndSettle();
+    expect(store.config.sessionOptions['antigravity']?.mode, 'plan');
+  });
+
+  testWidgets('an installed Antigravity without a session shows the hint', (
+    tester,
+  ) async {
+    final store = AgentConfigStore(
+      persistence: InMemoryAgentConfigPersistence(),
+    );
+    await store.load();
+    await store.putAgentServer(
+      'antigravity',
+      const AgentServerConfig(command: '/tmp/agy_acp_server.par'),
+    );
+    await tester.pumpWidget(_wrap(store));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const Key('agent_config.session.antigravity.empty')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const Key('agent_config.session.codex.empty')),
+      findsNothing,
+    );
   });
 }
 

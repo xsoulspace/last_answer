@@ -10,10 +10,10 @@
 ///   panel's own vocabulary);
 /// - a READ-ONLY facts block (kind, actorId in mono — journal field
 ///   names, never localized, because every value is a durable fact);
-/// - the EXISTING [ActorProfileEditor] for the editable fields
-///   (displayName, role, systemPrompt, brainRef), saved through the
-///   EXISTING `RealmChatService.updateActor` verb — one edit mechanism,
-///   no second lane;
+/// - the device human gets [HumanProfileSection] (name is the account,
+///   avatar mark only). Every other actor gets the EXISTING
+///   [ActorProfileEditor] (displayName, role, systemPrompt, brainRef),
+///   saved through the EXISTING `RealmChatService.updateActor` verb;
 /// - the channel memberships computed from `service.channels`; a row
 ///   tap routes back into the shell's conversation grammar through
 ///   [ActorInfoSurface.onOpenConversation] (`channel:<id>`);
@@ -45,6 +45,7 @@ import 'package:lastanswer/ui_chat/actor_avatar.dart';
 import 'package:lastanswer/ui_chat/actor_brain.dart';
 import 'package:lastanswer/ui_chat/actor_presence.dart';
 import 'package:lastanswer/ui_chat/actor_profile_editor.dart';
+import 'package:lastanswer/ui_chat/human_profile.dart';
 import 'package:lastanswer/ui_chat/actor_status.dart';
 import 'package:lastanswer/ui_chat/channel_members_ui.dart';
 import 'package:lastanswer/ui_models/agent_config/agent_config.dart';
@@ -315,24 +316,32 @@ final class ActorInfoSurface extends StatelessWidget {
   /// The read-only facts block: journal field names in mono, verbatim
   /// values (the beat-details actor-card law — facts are never
   /// localized, never paraphrased).
-  Widget _facts(final BuildContext context, final ActorProfile display) =>
-      Padding(
-        padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
-        child: Column(
-          key: const ValueKey('actor.info.facts'),
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            _factRow(context, 'kind', display.kind.name, 'kind'),
-            _factRow(context, 'actorId', display.actorId, 'actorId'),
-            if (display.brainRef.isNotEmpty)
-              _factRow(context, 'brainRef', display.brainRef, 'brainRef'),
-            // ADR 0143 — the actor's own set, as the durable fact it
-            // is (empty = the world policy whole).
+  Widget _facts(final BuildContext context, final ActorProfile display) {
+    final person = isDeviceHumanProfile(
+      actorId: actorId,
+      kind: display.kind,
+      humanActorId: service.humanActorId,
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+      child: Column(
+        key: const ValueKey('actor.info.facts'),
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _factRow(context, 'kind', display.kind.name, 'kind'),
+          _factRow(context, 'actorId', display.actorId, 'actorId'),
+          if (!person && display.brainRef.isNotEmpty)
+            _factRow(context, 'brainRef', display.brainRef, 'brainRef'),
+          // ADR 0143 — the actor's own set, as the durable fact it
+          // is (empty = the world policy whole). The device human
+          // has no set.
+          if (!person)
             if (service.brainSets[actorId] case final set? when set.isNotEmpty)
               _factRow(context, 'brainSet', set.join(', '), 'brainSet'),
-          ],
-        ),
-      );
+        ],
+      ),
+    );
+  }
 
   Widget _factRow(
     final BuildContext context,
@@ -359,56 +368,72 @@ final class ActorInfoSurface extends StatelessWidget {
     ),
   );
 
-  /// The editable identity: the EXISTING one actor editor (ADR 0023
-  /// §1a), saved through the EXISTING [RealmChatService.updateActor]
-  /// verb — the persistence and the bot-loop rebuild live there.
-  Widget _editor(final BuildContext context, final ActorProfile profile) =>
-      Padding(
+  /// The editable identity. The device human gets the account-name
+  /// block. Every other actor gets the EXISTING one actor editor
+  /// (ADR 0023 §1a), saved through [RealmChatService.updateActor].
+  Widget _editor(final BuildContext context, final ActorProfile profile) {
+    if (isDeviceHumanProfile(
+      actorId: actorId,
+      kind: profile.kind,
+      humanActorId: service.humanActorId,
+    )) {
+      return Padding(
         padding: ShellTokens.sectionPadding,
-        child: ActorProfileEditor(
+        child: HumanProfileSection(
           profile: profile,
-          brainOptions: availableBrainOptions(
-            paletteRungs:
-                context.read<WorldStateService?>()?.generativeDecls ?? const [],
-            defaultOpenRouterModel: _defaultOpenRouterModel(context),
-            subscriptionModels: subscriptionModelsOf(context),
-          ),
-          castProviders: castProviderIndex(
-            context.read<WorldStateService?>()?.generativeDecls ?? const [],
-          ),
-          tiersForBrain: (final ref) => reasoningTiersForBrainRef(
-            ref,
-            transportOfRung: (final id) =>
-                context.read<WorldStateService?>()?.transportOfRung(id),
-          ),
-          saveKey: const ValueKey('actor.info.save'),
-          initialBrainSet: service.brainSets[actorId] ?? const <String>[],
-          initialSelfBind: (service.selfBinds[actorId] ?? 'allow') != 'deny',
-          onSave:
-              ({
-                required displayName,
-                required role,
-                required systemPrompt,
-                required brainRef,
-                required avatar,
-                required brainSet,
-                required selfBind,
-              }) {
-                unawaited(
-                  service.updateActor(
-                    actorId: actorId,
-                    displayName: displayName,
-                    role: role,
-                    systemPrompt: systemPrompt,
-                    brainRef: brainRef,
-                    avatar: avatar,
-                    brainSet: brainSet,
-                    selfBind: selfBind ? 'allow' : 'deny',
-                  ),
-                );
-              },
+          onAvatar: (final avatar) {
+            unawaited(service.updateActor(actorId: actorId, avatar: avatar));
+          },
         ),
       );
+    }
+    return Padding(
+      padding: ShellTokens.sectionPadding,
+      child: ActorProfileEditor(
+        profile: profile,
+        brainOptions: availableBrainOptions(
+          paletteRungs:
+              context.read<WorldStateService?>()?.generativeDecls ?? const [],
+          defaultOpenRouterModel: _defaultOpenRouterModel(context),
+          subscriptionModels: subscriptionModelsOf(context),
+        ),
+        castProviders: castProviderIndex(
+          context.read<WorldStateService?>()?.generativeDecls ?? const [],
+        ),
+        tiersForBrain: (final ref) => reasoningTiersForBrainRef(
+          ref,
+          transportOfRung: (final id) =>
+              context.read<WorldStateService?>()?.transportOfRung(id),
+        ),
+        saveKey: const ValueKey('actor.info.save'),
+        initialBrainSet: service.brainSets[actorId] ?? const <String>[],
+        initialSelfBind: (service.selfBinds[actorId] ?? 'allow') != 'deny',
+        onSave:
+            ({
+              required displayName,
+              required role,
+              required systemPrompt,
+              required brainRef,
+              required avatar,
+              required brainSet,
+              required selfBind,
+            }) {
+              unawaited(
+                service.updateActor(
+                  actorId: actorId,
+                  displayName: displayName,
+                  role: role,
+                  systemPrompt: systemPrompt,
+                  brainRef: brainRef,
+                  avatar: avatar,
+                  brainSet: brainSet,
+                  selfBind: selfBind ? 'allow' : 'deny',
+                ),
+              );
+            },
+      ),
+    );
+  }
 
   /// The channel memberships: every registered channel listing this
   /// actor. A row tap routes into the shell's conversation grammar

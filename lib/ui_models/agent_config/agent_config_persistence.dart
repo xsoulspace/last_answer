@@ -75,9 +75,7 @@ final class AgentConfigStore extends ChangeNotifier {
     final AgentServerConfig server,
   ) async {
     await save(
-      _config.copyWith(
-        agentServers: {..._config.agentServers, id: server},
-      ),
+      _config.copyWith(agentServers: {..._config.agentServers, id: server}),
     );
   }
 
@@ -87,7 +85,59 @@ final class AgentConfigStore extends ChangeNotifier {
   }
 
   Future<void> putProvider(final String id, final ProviderConfig provider) =>
-      save(
-        _config.copyWith(providers: {..._config.providers, id: provider}),
-      );
+      save(_config.copyWith(providers: {..._config.providers, id: provider}));
+
+  /// Saves the person's overrides for [id]. Keeps the advertised surface.
+  /// An empty mode and an empty config leave the agent default.
+  Future<void> putSessionChoices(
+    final String id, {
+    required final String mode,
+    required final Map<String, String> config,
+  }) async {
+    final current = _config.sessionOptions[id] ?? const AcpSessionPreference();
+    await _writeSession(
+      id,
+      current.copyWith(
+        mode: mode.trim(),
+        config: {
+          for (final entry in config.entries)
+            if (entry.key.trim().isNotEmpty && entry.value.trim().isNotEmpty)
+              entry.key.trim(): entry.value.trim(),
+        },
+      ),
+    );
+  }
+
+  /// Replaces the advertised surface for [id] and keeps saved overrides.
+  /// Identical data does not write the file.
+  Future<void> rememberSessionSurface(
+    final String id,
+    final AcpSessionPreference surface,
+  ) async {
+    final current = _config.sessionOptions[id] ?? const AcpSessionPreference();
+    await _writeSession(
+      id,
+      current.copyWith(
+        currentModeId: surface.currentModeId,
+        modes: surface.modes,
+        options: surface.options,
+      ),
+    );
+  }
+
+  Future<void> _writeSession(
+    final String id,
+    final AcpSessionPreference next,
+  ) async {
+    final sessions = {..._config.sessionOptions};
+    if (next.isEmpty) {
+      if (!sessions.containsKey(id)) return;
+      sessions.remove(id);
+    } else {
+      final existing = sessions[id];
+      if (existing != null && existing.sameAs(next)) return;
+      sessions[id] = next;
+    }
+    await save(_config.copyWith(sessionOptions: sessions));
+  }
 }

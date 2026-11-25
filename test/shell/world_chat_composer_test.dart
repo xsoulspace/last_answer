@@ -422,10 +422,19 @@ void main() {
     expect(find.byKey(const ValueKey('worldchat.mediaStrip')), findsNothing);
 
     // Re-drop, then send WITH text: one beat, the attachment rides,
-    // the strip is spent.
+    // the strip is spent. Staging must hand the caret back — a native
+    // panel leaves the field looking focused while keystrokes die, and
+    // the caption has to be typeable beside the chip.
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pump();
     await _fireDropEnter(tester, composerField);
     await _fireDropPerform(tester, composerField, [png.path]);
     expect(find.byKey(const ValueKey('worldchat.mediaChip.0')), findsOneWidget);
+    expect(
+      FocusManager.instance.primaryFocus?.debugLabel,
+      'worldchat.composer',
+      reason: 'staging an image returns the caret so a caption can be typed',
+    );
     await tester.enterText(composerField, 'here, the dropped lighthouse');
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('worldchat.send')));

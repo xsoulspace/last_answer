@@ -120,7 +120,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final isAccountViewVisible =
         MonetizationProducts.subscriptionsForBuild.isNotEmpty ||
         context.watch<ProEntitlement?>()?.devOverride == true;
-    final isRemote = context.watch<AppFeaturesNotifier>().value
+    final isRemote = context
+        .watch<AppFeaturesNotifier>()
+        .value
         .isRemoteServicesEnabled;
     return [
       SettingsSection(
@@ -218,7 +220,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               'agent',
               'codex',
               'pi',
-              'gemini',
+              'antigravity',
+              'agy',
               'grok',
             ],
             child: const _AgentServersBlock(),
@@ -320,10 +323,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             _SectionBlock(
               section: section,
               leftColumnWidth: leftColumnWidth,
-              sectionKey: _sectionKeys.putIfAbsent(
-                section.id,
-                GlobalKey.new,
-              ),
+              sectionKey: _sectionKeys.putIfAbsent(section.id, GlobalKey.new),
               first: index == 0,
             ),
         ],
@@ -338,8 +338,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (final context, final constraints) {
         // The spy's plain-data view of what is on screen (_visibleIds).
         _visibleIds = [for (final section in visible) section.id];
-        final showToc =
-            query.isEmpty && constraints.maxWidth >= _tocMinWidth;
+        final showToc = query.isEmpty && constraints.maxWidth >= _tocMinWidth;
         return showToc
             ? Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -380,7 +379,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
       );
     } else if (screenLayout.small) {
-      child = LaScaffold(topBar: topBar, body: Column(children: [jumpField, Expanded(child: body)]));
+      child = LaScaffold(
+        topBar: topBar,
+        body: Column(
+          children: [
+            jumpField,
+            Expanded(child: body),
+          ],
+        ),
+      );
     } else {
       child = LaScaffold(
         body: Center(
@@ -427,40 +434,40 @@ class _SectionBlock extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) => Column(
-      key: sectionKey,
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: EdgeInsets.only(top: first ? 8 : 24, bottom: 6),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                section.title.toUpperCase(),
-                style: shellSectionLabel(context),
-              ),
-              const SizedBox(height: 6),
-              const LaHairline(),
-            ],
-          ),
+    key: sectionKey,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Padding(
+        padding: EdgeInsets.only(top: first ? 8 : 24, bottom: 6),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              section.title.toUpperCase(),
+              style: shellSectionLabel(context),
+            ),
+            const SizedBox(height: 6),
+            const LaHairline(),
+          ],
         ),
-        for (final entry in section.entries)
-          Padding(
-            key: ValueKey('settings.entry.${entry.keyName}'),
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: entry.isBlock
-                ? entry.child
-                : SettingsListTile(
-                    titleText: entry.title,
-                    description: entry.description,
-                    leftColumnWidth: leftColumnWidth,
-                    child: entry.child,
-                  ),
-          ),
-        const SizedBox(height: 4),
-      ],
-    );
-  }
+      ),
+      for (final entry in section.entries)
+        Padding(
+          key: ValueKey('settings.entry.${entry.keyName}'),
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: entry.isBlock
+              ? entry.child
+              : SettingsListTile(
+                  titleText: entry.title,
+                  description: entry.description,
+                  leftColumnWidth: leftColumnWidth,
+                  child: entry.child,
+                ),
+        ),
+      const SizedBox(height: 4),
+    ],
+  );
+}
 
 /// The scroll-spy anchor column (ADR 0032): a table of contents over
 /// THIS document — one quiet label per section, the active one in ink
@@ -538,21 +545,25 @@ class _YourProfileButton extends StatelessWidget {
 
   @override
   Widget build(final BuildContext context) {
-    final service = context.read<RealmChatService?>();
-    final human = service?.roster?.all
-        .firstWhereOrNull((final actor) => actor.kind == ActorKind.human);
+    final service = context.watch<RealmChatService?>();
+    final humanId = service?.humanActorId;
+    final human = humanId == null ? null : service?.roster?.get(humanId);
     return LaButton(
       key: const ValueKey('settings.yourProfile'),
       variant: LaButtonVariant.ghost,
       onPressed: () {
         final scope = ViewScope.of(context);
-        if (scope == null || human == null) return;
-        scope.onChanged(scope.layout.showView('actor:${human.actorId}'));
+        if (scope == null || humanId == null) return;
+        scope.onChanged(scope.layout.showView('actor:$humanId'));
       },
       icon: human == null
           ? const Icon(Icons.person_outline, size: 18)
           : ActorAvatar(profile: human, size: 20),
-      label: human?.displayName ?? context.l10n.actorsNoneYet,
+      label:
+          human?.displayName ??
+          (humanId == null
+              ? context.l10n.actorsNoneYet
+              : actorDisplayFallback(humanId)),
     );
   }
 }
@@ -570,9 +581,8 @@ class _AgentServersBlock extends StatelessWidget {
     }
     return ListenableBuilder(
       listenable: context.read<AgentConfigStore>(),
-      builder: (final context, _) => const AgentConfigSettingsPane(
-        closeOnSave: false,
-      ),
+      builder: (final context, _) =>
+          const AgentConfigSettingsPane(closeOnSave: false),
     );
   }
 }
@@ -687,9 +697,7 @@ class _AboutBlock extends StatelessWidget {
               snapshot.data?.buildNumber ?? '',
               snapshot.data?.version ?? '',
             ),
-            style: context.laUi.compact.copyWith(
-              color: context.laUi.inkMuted,
-            ),
+            style: context.laUi.compact.copyWith(color: context.laUi.inkMuted),
           ),
         ),
         const Gap(8),
@@ -699,16 +707,14 @@ class _AboutBlock extends StatelessWidget {
           children: [
             LaButton(
               variant: LaButtonVariant.link,
-              onPressed: () => unawaited(
-                _open(AppInfoScreen.privacyPolicyLink),
-              ),
+              onPressed: () =>
+                  unawaited(_open(AppInfoScreen.privacyPolicyLink)),
               label: l10n.privacyPolicy,
             ),
             LaButton(
               variant: LaButtonVariant.link,
-              onPressed: () => unawaited(
-                _open(AppInfoScreen.termsAndConditions),
-              ),
+              onPressed: () =>
+                  unawaited(_open(AppInfoScreen.termsAndConditions)),
               label: l10n.termsAndConditions,
             ),
           ],

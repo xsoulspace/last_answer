@@ -227,7 +227,16 @@
   "agentConfigUnreadable": "Config unreadable, defaults in use: {error}",
   "agentServersSection": "Agent servers",
   "agentServerAdd": "Add server",
-  "agentServersEmptyHint": "No custom servers. Known agents (Gemini CLI, Codex CLI, Pi, Claude Code ACP) are discovered automatically on desktop.",
+  "agentServersEmptyHint": "No custom servers. Install Antigravity here, or use an agent already on this computer (Codex CLI, Pi, Claude Code ACP, Grok).",
+  "agentAntigravityInstall": "Install Antigravity",
+  "agentAntigravitySignIn": "Sign in to Antigravity",
+  "agentAntigravityInstalling": "Installing Antigravity…",
+  "agentAntigravityHashMismatch": "Antigravity download did not match the registry hash.",
+  "agentAntigravitySignedIn": "Antigravity is signed in.",
+  "agentAntigravityAuthUnavailable": "Antigravity did not offer a sign-in method.",
+  "agentSessionMode": "Mode",
+  "agentSessionOptionsHint": "Applies to the next session, and to one already open.",
+  "agentSessionOptionsEmpty": "Model, thinking, and mode appear here after the first session.",
   "agentServerNameHint": "name",
   "agentServerCommandHint": "command",
   "agentServerRemove": "Remove server",
@@ -1572,6 +1581,10 @@
   "actorsYou": "you",
   "@actorsYou": {
     "description": "Wave N3 2026-11-16 (human self-profile entry)."
+  },
+  "actorsHumanNameAutomatic": "Name follows this device's account.",
+  "@actorsHumanNameAutomatic": {
+    "description": "Device human profile: the name is the account, not an actor field."
   },
   "inboxQueuedReason": "queued - waiting for a scheduler: arm the world",
   "@inboxQueuedReason": {

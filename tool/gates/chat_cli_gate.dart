@@ -8,7 +8,7 @@
 //
 // Usage:
 //   fvm dart tool/gates/chat_cli_gate.dart
-//       [--agent pi|gemini|codex|grok|auto]  [--install] [--cwd <dir>]
+//       [--agent pi|antigravity|codex|grok|auto]  [--install] [--cwd <dir>]
 //       [--prompt <text>]
 // Exit codes: 0 pass · 1 failure · 2 auth required (user-gated).
 // The equivalent UI path: Chat → transport picker → send (see
@@ -21,8 +21,8 @@ import 'package:headless_core/headless_core.dart';
 import 'package:lastanswer/ui_models/agent_config/agent_platform_config.dart';
 
 /// `session/new`, answering an advertised ACP auth method first when
-/// [authMethod] names one (e.g. `gemini-api-key`, resolved from the
-/// agent's own env). Without it, an auth refusal surfaces as
+/// [authMethod] names one (e.g. `oauth-personal`, resolved from the
+/// agent's own store). Without it, an auth refusal surfaces as
 /// [AcpAuthRequiredException] — the user-gated exit path.
 Future<String> newSessionOrAuth(
   final AcpAgentRuntime runtime,
@@ -43,9 +43,9 @@ Future<String> newSessionOrAuth(
     try {
       await runtime.authenticate(authMethod);
     } on AcpRemoteError catch (remote) {
-      // Some agents advertise methods but do not implement
-      // session/authenticate (gemini-cli among them) — their auth is
-      // env/terminal only. Fall through to the user-gated exit.
+      // Some agents advertise methods but refuse session/authenticate.
+      // Antigravity can answer it. This gate still never logs the user
+      // in. Fall through to the user-gated exit.
       print(
         'agent refused session/authenticate: ${remote.message} — '
         'falling back to its own login flow',
@@ -122,7 +122,8 @@ Future<void> main(final List<String> args) async {
     if (entry == null) {
       fail(
         'agent "$wanted" is not in the catalog',
-        fix: 'catalog entries: ${catalog.map((e) => e.id).join(', ')}; '
+        fix:
+            'catalog entries: ${catalog.map((e) => e.id).join(', ')}; '
             'or register a server in agent_config.json',
       );
       exit(1);
@@ -130,15 +131,15 @@ Future<void> main(final List<String> args) async {
     if (!doInstall || command == null) {
       fail(
         '${entry.displayName} not found on PATH',
-        fix: 're-run with --install to run: ${command?.join(' ')}',
+        fix: command == null
+            ? (entry.installHint ??
+                  'install ${entry.displayName} so `which` can see it')
+            : 're-run with --install to run: ${command.join(' ')}',
       );
       exit(1);
     }
     print('${_yellow}installing: ${command.join(' ')}$_reset');
-    final install = await Process.run(
-      command.first,
-      command.sublist(1),
-    );
+    final install = await Process.run(command.first, command.sublist(1));
     if (install.exitCode != 0) {
       fail(
         'install failed (${install.exitCode})',
@@ -196,10 +197,7 @@ Future<void> main(final List<String> args) async {
     // Auth is the agent's own credential store — the gate NEVER automates
     // login (Zed parity): it names the fix and hands the exit to the user.
     final hint = selected.entry.authHint ?? error.message;
-    fail(
-      '${selected.entry.displayName} requires authentication',
-      fix: hint,
-    );
+    fail('${selected.entry.displayName} requires authentication', fix: hint);
     if (error.authMethods.isNotEmpty) {
       print(
         '  ACP auth methods: '
@@ -228,20 +226,22 @@ Future<void> main(final List<String> args) async {
     if (!done.isCompleted) done.complete();
   }
 
-  subscription = runtime.send(prompt, sessionId: sessionId).listen(
-    (update) {
-      if (update.textDelta != null) {
-        text.write(update.textDelta);
-      } else if (update.message != null) {
-        toolCalls++;
-      }
-    },
-    onDone: finish,
-    onError: (final Object error) {
-      turnError = error;
-      finish();
-    },
-  );
+  subscription = runtime
+      .send(prompt, sessionId: sessionId)
+      .listen(
+        (update) {
+          if (update.textDelta != null) {
+            text.write(update.textDelta);
+          } else if (update.message != null) {
+            toolCalls++;
+          }
+        },
+        onDone: finish,
+        onError: (final Object error) {
+          turnError = error;
+          finish();
+        },
+      );
   await done.future.timeout(
     const Duration(minutes: 5),
     onTimeout: () {

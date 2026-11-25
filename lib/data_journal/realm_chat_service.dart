@@ -11,13 +11,14 @@
 /// conversation continues while no surface watches.
 library;
 
-import 'dart:async' show StreamSubscription, Timer, unawaited;
+import 'dart:async' show StreamSubscription, TimeoutException, Timer, unawaited;
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:headless_core/headless_core.dart';
 import 'package:lastanswer/data_agents/acp/acp_turn_worker.dart';
 import 'package:lastanswer/data_agents/config/provider_configuration.dart';
+import 'package:lastanswer/data_journal/account_display_name.dart';
 import 'package:lastanswer/data_journal/actor_bindings_fold.dart';
 import 'package:lastanswer/data_journal/actor_creation.dart';
 import 'package:lastanswer/data_journal/realm_bot_host.dart';
@@ -27,8 +28,8 @@ import 'package:lastanswer/ecs_plugins/conversation/conversation_spaces.dart';
 import 'package:lastanswer/ui_chat/actor_brain.dart';
 import 'package:lastanswer/ui_models/agent_config/agent_config.dart';
 import 'package:lastanswer/ui_settings/features/storage_backends_state.dart';
-import 'package:xsoulspace_agentic_host/xsoulspace_agentic_host.dart';
 import 'package:xsoulspace_agentic_harness/xsoulspace_agentic_harness.dart';
+import 'package:xsoulspace_agentic_host/xsoulspace_agentic_host.dart';
 
 /// The durable-conversation projection + bot runtime for one app run.
 final class RealmChatService extends ChangeNotifier {
@@ -36,6 +37,7 @@ final class RealmChatService extends ChangeNotifier {
     this._providerConfiguration,
     this.debugWorldOverride,
     this.debugRosterOverride,
+    @visibleForTesting this.debugAccountName,
     @visibleForTesting this._debugStartBotDispatcher = true,
   }) {
     debugInstances.add(this);
@@ -56,10 +58,25 @@ final class RealmChatService extends ChangeNotifier {
   @visibleForTesting
   final ActorRoster? debugRosterOverride;
 
+  /// Test seam: the device-human account name. Null reads the OS
+  /// account (Flutter tests skip that lookup and keep `Human`).
+  @visibleForTesting
+  final String? debugAccountName;
+
   /// Test seam: overrides the projected narration so widget tests bind
   /// actor activity without running bot loops. Never set from product.
   @visibleForTesting
   Map<String, BotNarration>? debugNarrationOverride;
+
+  /// Test seam: overrides the live ACP turns. Never set from product.
+  @visibleForTesting
+  Map<String, AcpLiveTurn>? debugAcpLiveTurnsOverride;
+
+  /// Test seam: awaited after the bot host is assigned and before
+  /// [_ready]. A second [ensureReady] during the wait must keep this
+  /// host. Null in product.
+  @visibleForTesting
+  Future<void> Function()? debugAfterBots;
   final bool _debugStartBotDispatcher;
 
   RealmWorld? _world;
@@ -115,6 +132,12 @@ final class RealmChatService extends ChangeNotifier {
       debugNarrationOverride ??
       _bots?.narrations ??
       const <String, BotNarration>{};
+
+  /// Live ACP turns, keyed by actor. Empty when no host runs.
+  Map<String, AcpLiveTurn> get acpLiveTurns =>
+      debugAcpLiveTurnsOverride ??
+      _bots?.acpLiveTurns ??
+      const <String, AcpLiveTurn>{};
 
   String? get humanActorId => _human?.actor;
 
@@ -424,29 +447,32 @@ final class RealmChatService extends ChangeNotifier {
   int? _windowStart;
 
   /// Opens the world, mints/loads the human identity, registers it, and
-  /// starts the bots + the wake loop. Idempotent; a failed start may be
-  /// retried by calling again.
+  /// starts the bots + the wake loop. A failed start may be retried by
+  /// calling again, after that start has finished and any host it
+  /// published has been stopped.
   ///
   /// BOUNDED (the live-drive finding, 2026-11-23): a start whose realm
-  /// write leg never settles (a journal write lost against concurrent
-  /// live writers — seats + daemon on the same control store) used to
-  /// hold `_starting` forever, poisoning EVERY verb for the whole app
-  /// run. Now one start gets a bounded window; on timeout the gate
-  /// names `realm_start_timeout`, releases, and a later verb retries
-  /// fresh. A late success after a timeout only improves state — every
-  /// start leg is idempotent.
+  /// write leg never settles used to hold `_starting` forever. The
+  /// waiter still gets 12 seconds. On timeout the gate names
+  /// `realm_start_timeout` and leaves `_starting` on that in-flight
+  /// start. A later call waits on the same start. Clearing the gate
+  /// here used to construct a second [RealmBotHost], and two hosts
+  /// answer every addressed beat twice. The host is assigned once per
+  /// start. A failed start stops the host it published before a retry
+  /// may assign another.
   Future<void> ensureReady() async {
     if (_ready || _disposed || !isSupported) return;
-    await (_starting ??= _start().timeout(
-      const Duration(seconds: 12),
-      onTimeout: () {
-        if (!_ready) {
-          _error = 'realm_start_timeout';
-          _starting = null;
-        }
-      },
-    ));
-    if (!_ready) _starting = null;
+    final start = _starting ??= _start();
+    try {
+      await start.timeout(const Duration(seconds: 12));
+    } on TimeoutException {
+      if (!_ready) _error = 'realm_start_timeout';
+      return;
+    }
+    if (identical(_starting, start)) _starting = null;
+    if (_ready || _disposed) return;
+    _bots?.stopAll();
+    _bots = null;
   }
 
   Future<void> _start() async {
@@ -462,10 +488,15 @@ final class RealmChatService extends ChangeNotifier {
           StorageBackendsNotifier.instance.ensureActorRoster();
       final humanId = await _resolveStableHumanId(world);
       if (_roster!.get(humanId) == null) {
+        // The roster is the name the UI reads. A durable world row
+        // already carrying a real name wins over the mint placeholder.
+        // Brain fields are not copied: this id is the person.
+        final stored = await world.store.read('realm_actors', humanId);
+        final storedName = (stored?['displayName'] as String? ?? '').trim();
         _roster!.upsert(
           ActorProfile(
             actorId: humanId,
-            displayName: 'Human',
+            displayName: storedName.isNotEmpty ? storedName : 'Human',
             kind: ActorKind.human,
           ),
         );
@@ -491,6 +522,7 @@ final class RealmChatService extends ChangeNotifier {
         }
         _adoptLiveRecord(record);
       }
+      await _settleDeviceHuman(humanId);
       _human = world.authorityFor(humanId);
       // One-device-one-human heal + plane convergence (2026-11-07):
       // heal the kernel archive, export its threads into the journal
@@ -508,28 +540,34 @@ final class RealmChatService extends ChangeNotifier {
       // human id): its cursor seeds at the current lastBeat, so any
       // beat said after this moment is fresh. Slow steps (secure-store
       // keychain reads) follow — never between seed and first listen.
-      _bots = RealmBotHost(
-        world: world,
-        humanActorId: humanId,
-        resolveOpenRouterApiKey: () => _openRouterApiKey,
-        resolveCast: (final entryId) => resolveCastRung?.call(entryId),
-        resolveCredential: (final envName) =>
-            resolveCredential?.call(envName) ??
-            readInferenceCredential(envName),
-        // Late-bound through the field: the shell wires it after this
-        // construction (the subscription actors' mounting pass).
-        resolveSubscription: (final providerId, final model) =>
-            resolveSubscription?.call(providerId, model),
-        createAcpWorker: (final actor) => createAcpWorker?.call(actor),
-        daemonOwnsActor: daemonOwnsActor,
-        debugStartDispatcher: _debugStartBotDispatcher,
-        onChanged: notifyListeners,
-        onWake: (_) {
-          unawaited(refreshThreads());
-          if (_activeThreadId != null) unawaited(_refreshBeats());
-        },
-      );
-      syncBots();
+      // One host per start. A second [_start] that reaches this line
+      // keeps the host already published.
+      if (_bots == null) {
+        _bots = RealmBotHost(
+          world: world,
+          humanActorId: humanId,
+          resolveOpenRouterApiKey: () => _openRouterApiKey,
+          resolveCast: (final entryId) => resolveCastRung?.call(entryId),
+          resolveCredential: (final envName) =>
+              resolveCredential?.call(envName) ??
+              readInferenceCredential(envName),
+          // Late-bound through the field: the shell wires it after this
+          // construction (the subscription actors' mounting pass).
+          resolveSubscription: (final providerId, final model) =>
+              resolveSubscription?.call(providerId, model),
+          createAcpWorker: (final actor) => createAcpWorker?.call(actor),
+          daemonOwnsActor: daemonOwnsActor,
+          debugStartDispatcher: _debugStartBotDispatcher,
+          onChanged: notifyListeners,
+          onWake: (_) {
+            unawaited(refreshThreads());
+            if (_activeThreadId != null) unawaited(_refreshBeats());
+          },
+        );
+        syncBots();
+      }
+      final afterBots = debugAfterBots;
+      if (afterBots != null) await afterBots();
       final store = _providerConfiguration;
       _openRouterApiKey = store == null
           ? Platform.environment['OPENROUTER_API_KEY']
@@ -581,6 +619,10 @@ final class RealmChatService extends ChangeNotifier {
       _ready = true;
     } on Object catch (error) {
       _error = error.toString();
+      if (!_ready) {
+        _bots?.stopAll();
+        _bots = null;
+      }
     } finally {
       notifyListeners();
     }
@@ -626,6 +668,54 @@ final class RealmChatService extends ChangeNotifier {
       });
     });
     return minted;
+  }
+
+  /// The device human's name and mind. A still-minted `Human` takes the
+  /// account name once. Brain, role, persona, brain set, and self-bind
+  /// are cleared when present. A chosen display name is kept. Other
+  /// actors are not touched.
+  Future<void> _settleDeviceHuman(final String humanId) async {
+    final roster = _roster;
+    final world = _world;
+    if (roster == null || world == null) return;
+    final current = roster.get(humanId);
+    if (current == null || current.kind != ActorKind.human) return;
+    final record = await world.store.read('realm_actors', humanId);
+    final account = (debugAccountName ?? await readAccountDisplayName())
+        ?.trim();
+    final replaceName =
+        current.displayName == 'Human' &&
+        account != null &&
+        account.isNotEmpty &&
+        account != 'Human';
+    if (!replaceName && !_humanMindDirty(current, record)) return;
+    await updateActorIdentity(
+      roster: roster,
+      world: world,
+      actorId: humanId,
+      displayName: replaceName ? account : null,
+      deviceHuman: true,
+    );
+  }
+
+  bool _humanMindDirty(
+    final ActorProfile current,
+    final Map<String, Object?>? record,
+  ) {
+    if (current.brainRef.isNotEmpty ||
+        current.role.isNotEmpty ||
+        current.systemPrompt.isNotEmpty) {
+      return true;
+    }
+    if (record == null) return false;
+    if ((record['brainRef'] as String? ?? '').isNotEmpty) return true;
+    if ((record['brainCast'] as String? ?? '').isNotEmpty) return true;
+    if ((record['role'] as String? ?? '').isNotEmpty) return true;
+    if ((record['systemPrompt'] as String? ?? '').isNotEmpty) return true;
+    final set = record['brainSet'];
+    if (set is List && set.isNotEmpty) return true;
+    if (record['selfBind'] != null) return true;
+    return false;
   }
 
   /// Mints one actor identity (the shared human/actor-spawn mechanism)
@@ -693,6 +783,7 @@ final class RealmChatService extends ChangeNotifier {
         avatar: avatar,
         brainSet: brainSet,
         selfBind: selfBind,
+        deviceHuman: actorId == humanActorId,
       );
     } on UnknownActorException {
       _error = 'unknown_actor:$actorId';

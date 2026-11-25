@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:dart_acp_toolkit/dart_acp_toolkit.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:headless_core/headless_core.dart';
+import 'package:xsoulspace_agentic_host/xsoulspace_agentic_host.dart'
+    show CodingEventContext, CodingTextPhase, CodingTextUpdate;
 
 class _RecordingSink implements StringSink {
   final lines = <String>[];
@@ -46,6 +48,9 @@ final class _FakeAgent {
   Completer<void>? waitingForCancel;
   int loadCount = 0;
   final promptSessionIds = <String>[];
+  final calls = <String>[];
+  Map<String, Object?> sessionNewResult = const {'sessionId': 'session-1'};
+  List<Map<String, Object?>> configOptions = const [];
 
   void respond(int id, Map<String, Object?> result) =>
       _send({'jsonrpc': '2.0', 'id': id, 'result': result});
@@ -60,14 +65,37 @@ final class _FakeAgent {
     final id = message['id'] as int?;
     final method = message['method'] as String?;
     if (method == null) return;
+    calls.add(method);
     switch (method) {
       case 'initialize':
         respond(id!, {'protocolVersion': 1});
       case 'session/new':
-        respond(id!, {'sessionId': 'session-1'});
+        respond(id!, {
+          ...sessionNewResult,
+          if (configOptions.isNotEmpty) 'configOptions': configOptions,
+        });
       case 'session/load':
         loadCount += 1;
-        respond(id!, {'sessionId': 'session-1'});
+        respond(id!, {
+          'sessionId': 'session-1',
+          if (configOptions.isNotEmpty) 'configOptions': configOptions,
+          if (sessionNewResult['modes'] != null)
+            'modes': sessionNewResult['modes'],
+        });
+      case 'session/set_mode':
+        respond(id!, const {});
+      case 'session/set_config_option':
+        final params = (message['params'] as Map).cast<String, Object?>();
+        final configId = params['configId'] as String?;
+        final value = params['value'] as String?;
+        configOptions = [
+          for (final option in configOptions)
+            if (option['id'] == configId)
+              {...option, 'currentValue': value}
+            else
+              option,
+        ];
+        respond(id!, {'configOptions': configOptions});
       case 'session/prompt':
         promptSessionIds.add(
           (message['params'] as Map<dynamic, dynamic>)['sessionId'] as String,
@@ -238,10 +266,10 @@ void main() {
 
   test('does not execute declarative install commands', () {
     const entry = AcpAgentCatalogEntry(
-      id: 'gemini',
-      displayName: 'Gemini',
-      commandCandidates: ['gemini'],
-      installCommand: ['npm', 'install', '-g', '@google/gemini-cli'],
+      id: 'alpha',
+      displayName: 'Alpha',
+      commandCandidates: ['alpha'],
+      installCommand: ['npm', 'install', '-g', 'alpha-acp'],
     );
 
     expect(entry.installCommand, isNotNull);
@@ -297,6 +325,20 @@ void main() {
     expect(grok.commandCandidates, ['grok']);
     expect(grok.arguments, ['agent', 'stdio']);
     expect(grok.authHint, isNotNull);
+  });
+
+  test('antigravity ships in the built-in catalog as agy acp', () {
+    const catalog = AcpAgentCatalog();
+    final antigravity = catalog.entries.firstWhere(
+      (entry) => entry.id == 'antigravity',
+    );
+    expect(antigravity.displayName, 'Antigravity');
+    expect(antigravity.commandCandidates, ['agy']);
+    expect(antigravity.arguments, ['acp']);
+    expect(antigravity.installCommand, isNull);
+    expect(antigravity.installHint, contains('sha256'));
+    expect(antigravity.authHint, contains('antigravity-acp'));
+    expect(catalog.entries.where((entry) => entry.id == 'gemini'), isEmpty);
   });
 
   test(
@@ -373,27 +415,175 @@ void main() {
 
       await registry.ensureStarted(
         'doc-1',
-        'gemini',
-        const AcpRuntimeConfig(command: 'gemini'),
+        'alpha',
+        const AcpRuntimeConfig(command: 'alpha'),
       );
       await registry.ensureStarted(
         'doc-1',
-        'gemini',
-        const AcpRuntimeConfig(command: 'gemini'),
+        'alpha',
+        const AcpRuntimeConfig(command: 'alpha'),
       );
       // Idempotent while the selected agent is unchanged.
-      expect(startedCommands, ['gemini']);
+      expect(startedCommands, ['alpha']);
       // A switch restarts the process with the new agent.
       await registry.ensureStarted(
         'doc-1',
         'codex',
         const AcpRuntimeConfig(command: 'codex'),
       );
-      expect(startedCommands, ['gemini', 'codex']);
+      expect(startedCommands, ['alpha', 'codex']);
       await registry.disposeAll();
       expect(registry.maybe('doc-1'), isNull);
     },
   );
+
+  test('applies advertised session choices and skips unknown values', () async {
+    final agent = _FakeAgent()
+      ..sessionNewResult = {
+        'sessionId': 'session-1',
+        'modes': {
+          'currentModeId': 'default',
+          'available': [
+            {'id': 'default', 'name': 'Default'},
+            {'id': 'plan', 'name': 'Plan'},
+          ],
+        },
+      }
+      ..configOptions = <Map<String, Object?>>[
+        {
+          'id': 'model',
+          'name': 'Model',
+          'type': 'select',
+          'currentValue': 'a',
+          'options': [
+            {'value': 'a', 'name': 'A'},
+            {'value': 'b', 'name': 'B'},
+          ],
+        },
+        {
+          'id': 'thought_level',
+          'name': 'Thinking',
+          'category': 'thought_level',
+          'type': 'select',
+          'currentValue': 'low',
+          'options': [
+            {'value': 'low', 'name': 'Low'},
+            {'value': 'high', 'name': 'High'},
+          ],
+        },
+      ];
+    AcpObservedSession? seen;
+    final runtime = AcpAgentRuntime(
+      clientFactory: (_, _, {onStderr}) async => agent.client,
+    );
+    await runtime.start(
+      AcpRuntimeConfig(
+        command: 'fake-agent',
+        agentId: 'antigravity',
+        readSessionChoices: () => (
+          mode: 'plan',
+          config: {'model': 'b', 'thought_level': 'nope', 'missing': 'x'},
+        ),
+        onSessionSurface: (final session) => seen = session,
+      ),
+    );
+    await runtime.newSession('/tmp/project');
+    expect(
+      agent.calls.where((final call) => call == 'session/set_config_option'),
+      ['session/set_config_option'],
+    );
+    expect(agent.calls, contains('session/set_mode'));
+    expect(
+      seen?.options
+          .singleWhere((final option) => option.id == 'model')
+          .currentValue,
+      'b',
+    );
+    expect(seen?.currentModeId, 'plan');
+
+    await AcpAgentRuntime.pushSessionChoices(
+      agentId: 'antigravity',
+      mode: 'default',
+      config: {'thought_level': 'high'},
+    );
+    expect(
+      agent.calls.where((final call) => call == 'session/set_mode').length,
+      2,
+    );
+    expect(
+      agent.calls
+          .where((final call) => call == 'session/set_config_option')
+          .length,
+      2,
+    );
+    await runtime.stop();
+  });
+
+  test('a thought is a signal and not spoken prose', () {
+    final update = acpPromptUpdateFor(
+      const AgentThoughtChunk(content: AcpTextBlock('hmm'), messageId: 't1'),
+    );
+    expect(update, isNotNull);
+    expect(update!.textDelta, isNull);
+    expect(update.message, isNull);
+    final thought = update.signal! as AcpThoughtSignal;
+    expect(thought.text, 'hmm');
+    expect(thought.messageId, 't1');
+  });
+
+  test('host delta is prose and settled is not a second delta', () {
+    final delta = acpPromptUpdateFor(_hostText(CodingTextPhase.delta, 'Hel'));
+    expect(delta!.textDelta, 'Hel');
+    expect((delta.signal! as AcpHostTextSignal).phase, 'delta');
+
+    final settled = acpPromptUpdateFor(
+      _hostText(CodingTextPhase.settled, 'Hello'),
+    );
+    expect(settled!.textDelta, isNull);
+    expect((settled.signal! as AcpHostTextSignal).phase, 'settled');
+    expect((settled.signal! as AcpHostTextSignal).text, 'Hello');
+  });
+
+  test('a title-less tool update carries the id and no message', () {
+    final update = acpPromptUpdateFor(
+      const ToolCallUpdate(toolCallId: 'call-9', status: 'completed'),
+    );
+    expect(update!.message, isNull);
+    expect(update.toolStatus, 'completed');
+    final signal = update.signal! as AcpToolSignal;
+    expect(signal.toolCallId, 'call-9');
+    expect(signal.status, 'completed');
+    expect(signal.title, isNull);
+    expect(signal.contentLines, isNull);
+  });
+
+  test('a diff block becomes a tool content line', () {
+    final update = acpPromptUpdateFor(
+      const ToolCall(
+        toolCallId: 'call-2',
+        title: 'Edit',
+        status: 'completed',
+        content: [AcpToolCallDiff(path: 'lib/main.dart', newText: 'next')],
+      ),
+    );
+    expect(update!.message, 'Edit');
+    final signal = update.signal! as AcpToolSignal;
+    expect(signal.contentLines, ['lib/main.dart']);
+  });
+}
+
+AcpSessionUpdate _hostText(final CodingTextPhase phase, final String text) {
+  final update = CodingTextUpdate(
+    eventId: 'e1',
+    requestId: 'r1',
+    sequence: 0,
+    occurredAt: DateTime.utc(2026),
+    context: const CodingEventContext(taskId: 'task'),
+    phase: phase,
+    text: text,
+  );
+  final wire = update.toAcpUpdate().toJson('s1');
+  return AcpSessionUpdate.fromJson(wire['update']! as Map<String, Object?>);
 }
 
 /// Writes every line through as raw bytes (client stdin ↔ server input).
@@ -422,7 +612,7 @@ final class _ForwardSink implements StringSink {
 /// A backend that asks the client for permission mid-turn, then reports the
 /// outcome in its text — the write-gate pattern.
 class _GatedBackend implements AcpAgentBackend, AcpPermissionRequesting {
-  Future<AcpPermissionOutcome> Function(AcpPermissionRequest)? _requester;
+  late Future<AcpPermissionOutcome> Function(AcpPermissionRequest) _requester;
 
   @override
   void attachPermissionRequester(
@@ -456,7 +646,7 @@ class _GatedBackend implements AcpAgentBackend, AcpPermissionRequesting {
         status: 'pending',
       ),
     );
-    final outcome = await _requester!(
+    final outcome = await _requester(
       const AcpPermissionRequest(
         sessionId: 'session-1',
         toolCallId: 'write-1',

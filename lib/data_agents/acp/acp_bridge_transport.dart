@@ -5,11 +5,13 @@
 /// [AcpAgentRuntime] directly: the interface is the test seam (scripted
 /// fakes answer beats without spawning an agent process) and the honest
 /// boundary (everything the bridge needs from an ACP agent, and nothing
-/// more — no mode switcher, no resume, no catalog).
+/// more — no mode switcher, no catalog). [resume] is `session/load`
+/// for a shot this process has not opened yet.
 ///
 /// Laws:
-/// - ONE runtime per bridge: [start] spawns/attaches once; [send] rides
-/// the bound session. No spawn per beat.
+/// - ONE runtime per bridge: [start] spawns/attaches once. A bridge
+/// holds many ACP sessions on that process, one per shot. No spawn
+/// per beat.
 /// - Permission requests are [AcpBridgePermissionRequest]s — exactly
 /// one answer is honored ([AcpBridgePermissionRequest.answer] guards),
 /// matching [AcpPendingPermission]'s exactly-once law underneath.
@@ -61,19 +63,32 @@ final class AcpBridgePermissionRequest {
   }
 }
 
-/// The minimal transport the bridge rides: start/stop, one session,
-/// prompt turns as update streams, and the permission lane.
+/// The minimal transport the bridge rides: start/stop, many sessions
+/// on one process, prompt turns as update streams, and the permission
+/// lane.
 abstract interface class AcpBridgeTransport {
   /// Spawns/attaches the agent process once (idempotent underneath).
   Future<void> start();
 
-  /// Opens the session the bridge's prompts ride; returns its id.
+  /// Opens one more session on the running process and returns its id.
+  /// Earlier sessions stay open.
   Future<String> newSession(final String workingDirectory);
 
-  /// One prompt turn: the agent's streamed updates (text deltas, tool
-  /// statuses, plan entries) until the turn completes. Errors surface
-  /// ON the stream (the bridge names them honestly in the room).
-  Stream<AcpPromptUpdate> send(final String prompt);
+  /// Loads a session this process has not opened (`session/load`).
+  /// On success the id is remembered. On failure the error propagates
+  /// and the id is not remembered.
+  Future<String> resume(
+    final String sessionId, {
+    required final String workingDirectory,
+  });
+
+  /// One prompt turn on [sessionId]. Errors surface ON the stream
+  /// (the bridge names them honestly in the room). An unknown id or a
+  /// stopped transport fails by name.
+  Stream<AcpPromptUpdate> send(
+    final String prompt, {
+    required final String sessionId,
+  });
 
   /// Every permission request the agent raises mid-turn.
   Stream<AcpBridgePermissionRequest> get permissionRequests;
@@ -103,7 +118,7 @@ final class AcpRuntimeBridgeTransport implements AcpBridgeTransport {
   final StreamController<AcpBridgePermissionRequest> _permissions =
       StreamController<AcpBridgePermissionRequest>.broadcast();
   StreamSubscription<AcpPendingPermission>? _permissionSub;
-  String? _sessionId;
+  final Set<String> _sessionIds = <String>{};
   bool _stopped = false;
 
   /// Observability: the runtime's own status word (never a guess).
@@ -113,34 +128,46 @@ final class AcpRuntimeBridgeTransport implements AcpBridgeTransport {
   Future<void> start() async {
     if (_stopped) throw StateError('acp_bridge_transport_stopped');
     await _runtime.start(config);
-    _permissionSub ??= _runtime.permissionRequests.listen(
-      (final pending) {
-        if (_permissions.isClosed) return;
-        _permissions.add(_wrap(pending));
-      },
-    );
+    _permissionSub ??= _runtime.permissionRequests.listen((final pending) {
+      if (_permissions.isClosed) return;
+      _permissions.add(_wrap(pending));
+    });
   }
 
   @override
   Future<String> newSession(final String workingDirectory) async {
     if (_stopped) throw StateError('acp_bridge_transport_stopped');
     final id = await _runtime.newSession(workingDirectory);
-    _sessionId = id;
+    _sessionIds.add(id);
     return id;
   }
 
   @override
-  Stream<AcpPromptUpdate> send(final String prompt) {
-    final sessionId = _sessionId;
+  Future<String> resume(
+    final String sessionId, {
+    required final String workingDirectory,
+  }) async {
+    if (_stopped) throw StateError('acp_bridge_transport_stopped');
+    final id = await _runtime.resume(
+      sessionId,
+      workingDirectory: workingDirectory,
+    );
+    _sessionIds.add(id);
+    return id;
+  }
+
+  @override
+  Stream<AcpPromptUpdate> send(
+    final String prompt, {
+    required final String sessionId,
+  }) {
     if (_stopped) {
       return Stream<AcpPromptUpdate>.error(
         StateError('acp_bridge_transport_stopped'),
       );
     }
-    if (sessionId == null) {
-      return Stream<AcpPromptUpdate>.error(
-        StateError('acp_bridge_no_session'),
-      );
+    if (!_sessionIds.contains(sessionId)) {
+      return Stream<AcpPromptUpdate>.error(StateError('acp_bridge_no_session'));
     }
     return _runtime.send(prompt, sessionId: sessionId);
   }
@@ -174,7 +201,7 @@ final class AcpRuntimeBridgeTransport implements AcpBridgeTransport {
   @override
   Future<void> stop() async {
     _stopped = true;
-    _sessionId = null;
+    _sessionIds.clear();
     await _permissionSub?.cancel();
     _permissionSub = null;
     await _permissions.close();

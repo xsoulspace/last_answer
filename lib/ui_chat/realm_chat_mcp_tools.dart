@@ -138,8 +138,9 @@ AgentCallEntry _state() => _entry(
 AgentCallEntry _createActor() => _entry(
       'realm_chat_create_actor',
       'Mint an actor identity (the shared human/actor-spawn mechanism): '
-      'roster profile + world registration + bot listener when the brain '
-      'is runnable. brain: `local:qwen` | `local:lfm` | `openrouter:<model>`.',
+      'roster profile + world registration + a worker when the brain '
+      'is runnable. brain: `acp:grok` | `acp:codex` | `acp:pi` | '
+      '`local:qwen` | `local:lfm` | `openrouter:<model>` | `cast:<id>`.',
       const <String, dynamic>{
         'type': 'object',
         'properties': <String, dynamic>{

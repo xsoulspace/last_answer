@@ -668,7 +668,38 @@ class SRu extends S {
 
   @override
   String get agentServersEmptyHint =>
-      'Своих серверов нет. Известные агенты (Gemini CLI, Codex CLI, Pi, Claude Code ACP) находятся автоматически на компьютере.';
+      'Своих серверов нет. Установите Antigravity здесь или используйте агент, который уже есть на компьютере (Codex CLI, Pi, Claude Code ACP, Grok).';
+
+  @override
+  String get agentAntigravityInstall => 'Установить Antigravity';
+
+  @override
+  String get agentAntigravitySignIn => 'Войти в Antigravity';
+
+  @override
+  String get agentAntigravityInstalling => 'Установка Antigravity…';
+
+  @override
+  String get agentAntigravityHashMismatch =>
+      'Загрузка Antigravity не совпала с хешем реестра.';
+
+  @override
+  String get agentAntigravitySignedIn => 'Вход в Antigravity выполнен.';
+
+  @override
+  String get agentAntigravityAuthUnavailable =>
+      'Antigravity не предложил способ входа.';
+
+  @override
+  String get agentSessionMode => 'Режим';
+
+  @override
+  String get agentSessionOptionsHint =>
+      'Действует для следующей сессии и для уже открытой.';
+
+  @override
+  String get agentSessionOptionsEmpty =>
+      'Модель, уровень размышления и режим появятся здесь после первой сессии.';
 
   @override
   String get agentServerNameHint => 'имя';
@@ -2370,6 +2401,10 @@ class SRu extends S {
 
   @override
   String get actorsYou => 'ты';
+
+  @override
+  String get actorsHumanNameAutomatic =>
+      'Имя берётся из учётной записи этого устройства.';
 
   @override
   String get inboxQueuedReason =>

@@ -108,6 +108,7 @@ final class WorldTaskRow {
     this.summary,
     this.at,
     this.addressees = const [],
+    this.visibility,
     this.projectId,
     this.actorId,
     this.cancelRequested = false,
@@ -134,6 +135,13 @@ final class WorldTaskRow {
   final String? at;
 
   final List<String> addressees;
+
+  /// ADR 0151 — the task's declared access dimension: `actor`
+  /// (individual to the addressed peer), `workspace` (per project) or
+  /// `realm` (global). Null on rows that predate the declaration: those
+  /// read as the workspace default, never as "unknown", because the
+  /// pre-ADR `list` already showed them to the project.
+  final String? visibility;
 
   /// The project scope the task is sealed to (ADR 0107) — the board's
   /// workspace filter key. Null = the row predates scope rows (honest
@@ -928,6 +936,8 @@ final class WorldStateService extends ChangeNotifier {
           '$addressee',
       ],
       projectId: row['projectId'] as String?,
+      visibility:
+          payload['visibility'] as String? ?? row['visibility'] as String?,
       actorId: row['actorId'] as String?,
       cancelRequested:
           row['cancelRequested'] == true ||

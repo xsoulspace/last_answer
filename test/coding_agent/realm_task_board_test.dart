@@ -99,7 +99,59 @@ void main() {
     await tester.pump();
 
     expect(
-      find.text('by zcode-seat-1 · to agent-fixer · @proj-a'),
+      find.text('workspace · by zcode-seat-1 · to agent-fixer · @proj-a'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('the declared scope is on the row: an individual order reads '
+      'differently from a realm one, and an undeclared row reads as the '
+      'workspace default (ADR 0151)',
+      (final tester) async {
+    final world = hermeticWorldState(daemonLive: true);
+    addTearDown(world.dispose);
+    world.debugTasksOverride = const [
+      WorldTaskRow(
+        taskId: 'task-individual',
+        state: 'leased',
+        task: 'hand this to one peer',
+        terminal: false,
+        actorId: 'autoclaw-seat',
+        addressees: ['agent-fixer'],
+        visibility: 'actor',
+        projectId: 'proj-a',
+      ),
+      WorldTaskRow(
+        taskId: 'task-realm',
+        state: 'queued',
+        task: 'the commons board',
+        terminal: false,
+        actorId: 'zcode-seat-1',
+        visibility: 'realm',
+        projectId: 'proj-a',
+      ),
+      WorldTaskRow(
+        taskId: 'task-legacy',
+        state: 'queued',
+        task: 'predates the declaration',
+        terminal: false,
+        actorId: 'codex-seat',
+        projectId: 'proj-a',
+      ),
+    ];
+    await pumpBoard(tester, world);
+    await tester.pump();
+
+    // The question the board answers: who is working on what.
+    expect(
+      find.text('actor · by autoclaw-seat · to agent-fixer · @proj-a'),
+      findsOneWidget,
+    );
+    expect(find.text('realm · by zcode-seat-1 · @proj-a'), findsOneWidget);
+    // No declared scope is NOT "unknown": it is the pre-ADR reading.
+    expect(find.text('workspace · by codex-seat · @proj-a'), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('board.realm.card.task-individual.owners')),
       findsOneWidget,
     );
   });

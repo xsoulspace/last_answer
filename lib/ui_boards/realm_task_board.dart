@@ -211,6 +211,11 @@ final class _RealmLane extends StatelessWidget {
 /// word (never the queue's own), the rung, the origin actor and the
 /// addressed executors — who announced it, who works it. Tap opens the
 /// SAME durable detail the inbox opens.
+///
+/// The meta line answers the operator's question at a glance (ADR 0151):
+/// `visibility · by <creator> · to <addressees> · @<project>`, so
+/// "who is working on what" is readable without opening a row — and an
+/// individual (`actor`) order is visibly not farmed out to the project.
 final class _RealmTaskRow extends StatelessWidget {
   const _RealmTaskRow({required this.task, required this.world, super.key});
 
@@ -292,18 +297,24 @@ final class _RealmTaskRow extends StatelessWidget {
                     ),
                 ],
               ),
-              if (task.actorId != null ||
+              if (task.visibility != null ||
+                  task.actorId != null ||
                   task.addressees.isNotEmpty ||
                   task.projectId != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
                   child: Text(
                     [
+                      // The declared scope first: individual / workspace /
+                      // realm. A row with no declaration predates ADR
+                      // 0151 and reads as the workspace default.
+                      task.visibility ?? 'workspace',
                       if (task.actorId case final actor?) 'by $actor',
                       if (task.addressees.isNotEmpty)
                         'to ${task.addressees.join(', ')}',
                       if (task.projectId case final project?) '@$project',
                     ].join(' · '),
+                    key: ValueKey('board.realm.card.${task.taskId}.owners'),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: LaTokens.mono(9, la.inkQuiet),

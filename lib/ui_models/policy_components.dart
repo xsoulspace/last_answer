@@ -32,7 +32,8 @@ import 'package:lastanswer/ui_models/local_models_state.dart';
 import 'package:lastanswer/ui_models/models_widgets.dart';
 import 'package:lastanswer/ui_models/palette_candidate.dart';
 import 'package:lastanswer/ui_shell/shell_theme.dart';
-import 'package:lastanswer/ui_shell/status_edge.dart' show HealthDot, healthColor;
+import 'package:lastanswer/ui_shell/status_edge.dart'
+    show HealthDot, healthColor;
 import 'package:xsoulspace_inference_mlx_native/xsoulspace_inference_mlx_native.dart';
 
 /// The behavior sentence of policy position [index] over the spoken
@@ -51,11 +52,27 @@ String policySentenceFor(
 /// durable `brainCast` join, the old Observe ledger's grouping): newest
 /// first inside each group, `unbound` sorted last. The cache chip and
 /// the history expansion both read this one map.
+Map<String, List<ActorTelemetry>>? _cachedTelemetryGroups;
+String? _cachedTelemetrySignature;
+
 Map<String, List<ActorTelemetry>> groupTelemetryByCast(
   final WorldStateService world,
   final RealmChatService? service,
 ) {
   final casts = service?.brainCasts ?? const <String, String>{};
+  // Cheap signature: the two inputs that can change the GROUPING or the
+  // newest-first ORDER. A rebuild that changes no row reuses the map
+  // instead of re-sorting every cast on every notify.
+  final castKeys = casts.keys.toList()..sort();
+  final signature = <String>[
+    for (final key in castKeys) '$key=${casts[key]}',
+    for (final entry in world.telemetryByActor.entries)
+      '${entry.key}@${entry.value.at}',
+  ].join('|');
+  if (_cachedTelemetrySignature == signature &&
+      _cachedTelemetryGroups != null) {
+    return _cachedTelemetryGroups!;
+  }
   final groups = <String, List<ActorTelemetry>>{};
   for (final telemetry in world.telemetryByActor.values) {
     final key = casts[telemetry.actorId] ?? 'unbound';
@@ -64,6 +81,8 @@ Map<String, List<ActorTelemetry>> groupTelemetryByCast(
   for (final rows in groups.values) {
     rows.sort((final a, final b) => (b.at ?? '').compareTo(a.at ?? ''));
   }
+  _cachedTelemetrySignature = signature;
+  _cachedTelemetryGroups = groups;
   return groups;
 }
 
@@ -458,65 +477,66 @@ final class _SystemLanesState extends State<SystemLanes> {
                 ],
               ),
             ),
-          if (_open)
-            for (final entry in widget.entries)
-              Padding(
-                padding: const EdgeInsets.only(left: 12),
-                child: _SystemLaneRow(
-                  entry: entry,
-                  compact: widget.compact,
-                  world: widget.world,
-                  localModels: widget.localModels,
-                  onAskInstall: widget.onAskInstall,
-                  onAskDelete: widget.onAskDelete,
+            if (_open)
+              for (final entry in widget.entries)
+                Padding(
+                  padding: const EdgeInsets.only(left: 12),
+                  child: _SystemLaneRow(
+                    entry: entry,
+                    compact: widget.compact,
+                    world: widget.world,
+                    localModels: widget.localModels,
+                    onAskInstall: widget.onAskInstall,
+                    onAskDelete: widget.onAskDelete,
+                  ),
                 ),
-              ),
-          if (!_open)
-            Padding(
-              padding: const EdgeInsets.only(left: 12, bottom: 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      widget.entries
-                          .map((final e) => '${e['id']}')
-                          .join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.laUi.micro.copyWith(
-                        fontSize: 10,
-                        color: context.la.inkQuiet,
+            if (!_open)
+              Padding(
+                padding: const EdgeInsets.only(left: 12, bottom: 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        widget.entries
+                            .map((final e) => '${e['id']}')
+                            .join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: context.laUi.micro.copyWith(
+                          fontSize: 10,
+                          color: context.la.inkQuiet,
+                        ),
                       ),
                     ),
-                  ),
-                  // A provisionable lane's missing checkpoint keeps its
-                  // download door ON the collapsed line (the fresh-
-                  // install flow: the brain is one expansion away, its
-                  // weights one tap away).
-                  for (final entry in widget.entries)
-                    if (installedEntryForCast(
+                    // A provisionable lane's missing checkpoint keeps its
+                    // download door ON the collapsed line (the fresh-
+                    // install flow: the brain is one expansion away, its
+                    // weights one tap away).
+                    for (final entry in widget.entries)
+                      if (installedEntryForCast(
+                            widget.localModels,
+                            '${entry['id']}',
+                          )
+                          case null)
+                        for (final candidate in familyEntriesForCast(
                           widget.localModels,
                           '${entry['id']}',
-                        )
-                        case null)
-                      for (final candidate in familyEntriesForCast(
-                        widget.localModels,
-                        '${entry['id']}',
-                      ).take(1))
-                        Padding(
-                          padding: const EdgeInsets.only(left: 6),
-                          child: ModelsButton(
-                            keyName: 'models.local.'
-                                '${localModelRefName(candidate)}.download',
-                            label: context.l10n.modelsLocalDownload,
-                            onTap: () => unawaited(
-                              widget.onAskInstall(context, candidate),
+                        ).take(1))
+                          Padding(
+                            padding: const EdgeInsets.only(left: 6),
+                            child: ModelsButton(
+                              keyName:
+                                  'models.local.'
+                                  '${localModelRefName(candidate)}.download',
+                              label: context.l10n.modelsLocalDownload,
+                              onTap: () => unawaited(
+                                widget.onAskInstall(context, candidate),
+                              ),
                             ),
                           ),
-                        ),
-                ],
+                  ],
+                ),
               ),
-            ),
           ],
         ),
       ),
@@ -627,9 +647,7 @@ final class _SystemLaneRow extends StatelessWidget {
             const LaSpinner(size: 11, strokeWidth: 1.5),
           // The class chip is the lane truth (wave N4): always on.
           ModelsChip(
-            label: laneClassChipLabel(
-              classOfBuiltin(builtinLaneFamily(id)),
-            ),
+            label: laneClassChipLabel(classOfBuiltin(builtinLaneFamily(id))),
             color: la.inkQuiet,
             mono: true,
           ),

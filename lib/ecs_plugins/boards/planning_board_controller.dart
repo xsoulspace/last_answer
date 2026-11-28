@@ -13,9 +13,9 @@
 /// (session-scoped; it persists once it rides a mesh cycle).
 library;
 
-import 'package:xsoulspace_agentic_harness/xsoulspace_agentic_harness.dart';
 import 'package:flutter/foundation.dart';
 import 'package:lastanswer/ecs_plugins/boards/planning_board_replica.dart';
+import 'package:xsoulspace_agentic_harness/xsoulspace_agentic_harness.dart';
 
 /// The default columns a new board shows. Free-form strings — the UI
 /// names lanes, the model carries them.

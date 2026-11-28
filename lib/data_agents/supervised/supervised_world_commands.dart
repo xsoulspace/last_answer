@@ -4,33 +4,36 @@
 /// serve the same shapes and tests assert the built argv without
 /// spawning anything).
 ///
-/// The world is TWO declared components now (leg B gap G1,
-/// docs/design/ecsai-modelscope-first-priority-2026-11-05.md §3): the
-/// daemon (the world's owner/serve loop) AND the realm scheduler (the
-/// durable delegation lane's claimant pump — without it a `task
-/// op:create` sits `queued` forever).
+/// The world is ONE declared component (harness ADR 0156): the daemon
+/// (the world's owner/serve loop AND the runtime that starts the
+/// executor — the realm scheduler and its actor processes — on demand).
+/// Leg B gap G1 (2026-11-05) armed the scheduler as a SECOND resident
+/// oka component because nothing else started it; since the daemon owns
+/// that start, the arm declares the daemon alone and the standalone
+/// scheduler lane below stays for an explicit start only.
 library;
 
 /// The daemon's declared component id (the machine's ONE daemon).
 const String ecsaiDaemonComponentId = 'ecsai-daemon';
 
-/// The scheduler's declared component id (harness ADR 0114 lane C,
-/// `realm_scheduler` — the replaceable scheduler that keeps actor
-/// processes alive against the realm's durable queue).
+/// The standalone scheduler's declared component id (harness ADR 0114
+/// lane C, `realm_scheduler` — the replaceable scheduler that keeps
+/// actor processes alive against the realm's durable queue). Since
+/// harness ADR 0156 the daemon starts the executor itself; this id
+/// names only an explicitly started standalone scheduler.
 const String ecsaiSchedulerComponentId = 'ecsai-scheduler';
 
-/// Both world components in converge order: the daemon first (it owns
-/// and creates the realm store the scheduler's queue reads), the
-/// scheduler second.
-const List<String> supervisedWorldComponentIds = [
-  ecsaiDaemonComponentId,
-  ecsaiSchedulerComponentId,
-];
+/// The world components the ARM declares, in converge order: the
+/// daemon. The executor is not among them — it is the daemon's own
+/// child, started when queued work may run.
+const List<String> supervisedWorldComponentIds = [ecsaiDaemonComponentId];
 
-/// The stop order: the scheduler stops FIRST (stop stops spawning — no
-/// further actor is claimed against a world that is going away), then
-/// the daemon. Live actors keep their leases and settle on their own;
-/// that is the scheduler's own survival semantics.
+/// The stop ladder's order: a standalone scheduler record stops FIRST
+/// when one exists (stop stops spawning — no further actor is claimed
+/// against a world that is going away), then the daemon. The executor
+/// the daemon started is nobody's declared component: it leaves by
+/// itself when its queue drains, and live actors keep their leases and
+/// settle on their own (the scheduler's own survival semantics).
 const List<String> supervisedWorldStopOrder = [
   ecsaiSchedulerComponentId,
   ecsaiDaemonComponentId,
@@ -40,9 +43,12 @@ const List<String> supervisedWorldStopOrder = [
 /// SCRIPT-ONLY: the harness builds AOT artifacts for the daemon
 /// (`build/ecsai_daemon.exe`) and the seat, NOT for the scheduler, so
 /// the component command is `dart run <script>` and a missing harness
-/// root refuses BY NAME, never spawning a guess.
+/// root refuses BY NAME, never spawning a guess. The path follows the
+/// harness consolidation (ADR 0149): the scheduler moved from the retired
+/// `xsoulspace_agentic_afm` package into the host package under its
+/// `afm_` name, beside the actor it starts.
 const String realmSchedulerEntrypointRelative =
-    'pkgs/xsoulspace_agentic_afm/bin/realm_scheduler.dart';
+    'pkgs/xsoulspace_agentic_host/bin/afm_realm_scheduler.dart';
 
 /// The scheduler entrypoint's absolute path under [harnessRoot].
 String schedulerEntrypointPath(final String harnessRoot) =>
@@ -70,13 +76,16 @@ const String kDefaultSchedulerId = 'lastanswer';
 /// variants so their mirrored signatures are byte-identical.
 const Duration kSchedulerSettleWindow = Duration(milliseconds: 1200);
 
-/// The scheduler argv (pure): `dart run SCRIPT --store STORE
+/// The STANDALONE scheduler's argv (pure): `dart run SCRIPT --store STORE
 /// --scheduler-id ID --max-actors N` — EXACTLY the contract
 /// `parseRealmSchedulerOptions` admits (harness
-/// `pkgs/xsoulspace_agentic_afm/bin/realm_scheduler.dart`:227-279 —
+/// `pkgs/xsoulspace_agentic_host/bin/afm_realm_scheduler.dart`,
+/// `parseRealmSchedulerOptions` —
 /// `--store` must be ABSOLUTE, `--max-actors` is 1..32; a violation is
-/// the script's own named refusal and exit 2). No `--once`: the
-/// supervised scheduler is a resident service, not one round.
+/// the script's own named refusal and exit 2). No `--once`: a standalone
+/// scheduler is a resident service, not one round. The executor the
+/// DAEMON starts is a different run of the same script (`--exit-when-idle`,
+/// `--task` per actor) and never this argv.
 List<String> schedulerCommand({
   required final String dartExecutable,
   required final String schedulerScript,

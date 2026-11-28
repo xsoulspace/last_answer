@@ -19,8 +19,8 @@ import 'package:lastanswer/ui_chat/acp_turn_view.dart';
 import 'package:lastanswer/ui_chat/actor_avatar.dart';
 import 'package:lastanswer/ui_chat/actor_brain.dart';
 import 'package:lastanswer/ui_chat/actor_profile_editor.dart';
-import 'package:lastanswer/ui_chat/human_profile.dart';
 import 'package:lastanswer/ui_chat/channel_members_ui.dart';
+import 'package:lastanswer/ui_chat/human_profile.dart';
 import 'package:lastanswer/ui_chat/media_asset_card.dart';
 import 'package:lastanswer/ui_models/agent_config/agent_config.dart';
 import 'package:lastanswer/ui_shell/landing_inbox.dart';
@@ -28,6 +28,7 @@ import 'package:lastanswer/ui_shell/project_scope_picker.dart';
 import 'package:lastanswer/ui_shell/shell_scope.dart';
 import 'package:lastanswer/ui_shell/shell_theme.dart';
 import 'package:lastanswer/ui_shell/window_drag.dart';
+import 'package:lastanswer/ui_work/ui_work.dart' show workItemSurfaceId;
 import 'package:xsoulspace_agentic_host/xsoulspace_agentic_host.dart'
     show
         ActorGrantCaps,
@@ -844,9 +845,9 @@ class _StripButton extends StatelessWidget {
   );
 }
 
-/// 0f — the honest absence row: this actor answers through the world
-/// daemon, and the daemon is asleep. One click arms the supervised
-/// converge; a refusal renders in the world's own words. Silence is
+/// 0f — the honest absence row: this actor answers through a local
+/// helper that is off. The button asks for consent at the point of
+/// need; a named refusal renders in the world's own words. Silence is
 /// the one answer this row never gives.
 class _DaemonAbsentRow extends StatelessWidget {
   const _DaemonAbsentRow({required this.world, required this.name, super.key});
@@ -859,6 +860,9 @@ class _DaemonAbsentRow extends StatelessWidget {
     final l10n = context.l10n;
     final laUi = context.laUi;
     final arming = world.armState == WorldArmState.arming;
+    final stateLabel = world.agentsUnsupported
+        ? l10n.agentsUnavailableHere
+        : l10n.statusEdgeWorldDown;
     return Semantics(
       label: 'worldchat.daemonAbsent',
       child: Padding(
@@ -873,7 +877,7 @@ class _DaemonAbsentRow extends StatelessWidget {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                '$name · ${l10n.inboxWorldDown}',
+                '$name · $stateLabel',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: laUi.compact.copyWith(
@@ -896,11 +900,12 @@ class _DaemonAbsentRow extends StatelessWidget {
                   ),
                 ),
               ),
-            _StripButton(
-              keyName: 'worldchat.daemonAbsent.arm',
-              label: arming ? l10n.inboxWorldArming : l10n.edgeArmWorld,
-              onTap: arming ? () {} : () => unawaited(world.armWorld()),
-            ),
+            if (!world.agentsUnsupported)
+              _StripButton(
+                keyName: 'worldchat.daemonAbsent.arm',
+                label: arming ? l10n.inboxWorldArming : l10n.edgeArmWorld,
+                onTap: arming ? () {} : () => unawaited(world.requestAgents()),
+              ),
           ],
         ),
       ),
@@ -1413,6 +1418,20 @@ class _ConversationPaneState extends State<_ConversationPane> {
     // pinned pane says into ITS OWN thread (null keeps the service's
     // active-thread default byte-identical).
     final mentioned = _mentionedActors(raw);
+    // A beat addressed to a daemon-bound actor is a REAL need: ask
+    // before the send (never spawn silently). A plain note, idea or
+    // conversation with no such recipient never reaches this seam. The
+    // beat itself is durable and still lands if the human says "Not
+    // now" — the room's absence row names why no answer follows.
+    final world = context.read<WorldStateService?>();
+    if (world != null && !world.daemonLive && !world.agentsUnsupported) {
+      final recipients = mentioned.isEmpty ? _actorMembers() : mentioned;
+      final needsAgents = recipients.any((final id) {
+        final profile = service.roster?.get(id);
+        return profile != null && service.daemonBoundActor(profile);
+      });
+      if (needsAgents) await world.requestAgents();
+    }
     // The messenger media law: the staged strip rides the PLAIN send
     // (text + images leave together, one beat). The ADR 0129 work-order
     // lane above stays text-native and consumes NO media — a staged
@@ -2010,6 +2029,11 @@ class _ConversationPaneState extends State<_ConversationPane> {
           world: world,
           service: service,
           onOpenThread: (final threadId) => _openThreadLane(context, threadId),
+          // A running row opens its item's tab through the shell's
+          // ONE router (LA ADR 0040: one detail).
+          onOpenWork: (final itemId) => ViewScope.of(
+            context,
+          )?.onOpenConversation?.call(workItemSurfaceId(itemId)),
         );
       }
       return _CenteredNote(text: l10n.worldChatSelectFromRail);
@@ -3186,9 +3210,9 @@ class _ThreadsRow extends StatelessWidget {
 /// key's home since ADR 0023). Rows the shell cannot fact are omitted
 /// (honest absence, never a guess). 1b: the card is also where the
 /// human TUNES the actor from conversation context — Edit switches the
-/// card in place to [ActorProfileEditor] (no modals anywhere, the
-/// editor's own law); Save routes through `updateActor` and closes the
-/// card (the reopened card reads the fresh facts).
+/// card in place to [ActorProfileEditor] (no modals, no Save — each
+/// change routes through `updateActor` immediately and the card stays
+/// open, its facts re-projecting on the next read).
 class _ActorCard extends StatefulWidget {
   const _ActorCard({required this.header, required this.onClose});
 
@@ -3249,39 +3273,50 @@ class _ActorCardState extends State<_ActorCard> {
             maxHeight: MediaQuery.sizeOf(context).height * 0.9,
           ),
           child: SingleChildScrollView(
-            child: ActorProfileEditor(
-              profile: other,
-              brainOptions: availableBrainOptions(
-                defaultOpenRouterModel: _defaultOpenRouterModel(context),
-                paletteRungs: worldState?.generativeDecls ?? const [],
-                subscriptionModels: subscriptionModelsOf(context),
-              ),
-              castProviders: castProviderIndex(
-                worldState?.generativeDecls ?? const [],
-              ),
-              tiersForBrain: (final ref) => reasoningTiersForBrainRef(
-                ref,
-                transportOfRung: (final id) => worldState?.transportOfRung(id),
-              ),
-              saveKey: const ValueKey('worldchat.card.save'),
-              onCancel: () => setState(() => _editing = false),
-              initialBrainSet:
-                  service.brainSets[other.actorId] ?? const <String>[],
-              initialSelfBind:
-                  (service.selfBinds[other.actorId] ?? 'allow') != 'deny',
-              onSave:
-                  ({
-                    required final displayName,
-                    required final role,
-                    required final systemPrompt,
-                    required final brainRef,
-                    required final avatar,
-                    required final brainSet,
-                    required final selfBind,
-                  }) {
-                    unawaited(
-                      service
-                          .updateActor(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: LaButton.icon(
+                    key: const ValueKey('worldchat.card.editClose'),
+                    size: LaButtonSize.sm,
+                    dense: true,
+                    icon: const Icon(Icons.close_outlined, size: 15),
+                    onPressed: () => setState(() => _editing = false),
+                  ),
+                ),
+                ActorProfileEditor(
+                  profile: other,
+                  brainOptions: availableBrainOptions(
+                    defaultOpenRouterModel: _defaultOpenRouterModel(context),
+                    paletteRungs: worldState?.generativeDecls ?? const [],
+                    subscriptionModels: subscriptionModelsOf(context),
+                  ),
+                  castProviders: castProviderIndex(
+                    worldState?.generativeDecls ?? const [],
+                  ),
+                  tiersForBrain: (final ref) => reasoningTiersForBrainRef(
+                    ref,
+                    transportOfRung: (final id) =>
+                        worldState?.transportOfRung(id),
+                  ),
+                  initialBrainSet:
+                      service.brainSets[other.actorId] ?? const <String>[],
+                  initialSelfBind:
+                      (service.selfBinds[other.actorId] ?? 'allow') != 'deny',
+                  onChanged:
+                      ({
+                        displayName,
+                        role,
+                        systemPrompt,
+                        brainRef,
+                        avatar,
+                        brainSet,
+                        selfBind,
+                      }) {
+                        unawaited(
+                          service.updateActor(
                             actorId: other.actorId,
                             displayName: displayName,
                             role: role,
@@ -3289,11 +3324,14 @@ class _ActorCardState extends State<_ActorCard> {
                             brainRef: brainRef,
                             avatar: avatar,
                             brainSet: brainSet,
-                            selfBind: selfBind ? 'allow' : 'deny',
-                          )
-                          .then((final _) => onClose()),
-                    );
-                  },
+                            selfBind: selfBind == null
+                                ? null
+                                : (selfBind ? 'allow' : 'deny'),
+                          ),
+                        );
+                      },
+                ),
+              ],
             ),
           ),
         ),

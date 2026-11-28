@@ -43,6 +43,8 @@ final class FakeWorld implements SupervisorAgentClient {
     required final String requestId,
     final String? modelId,
     final List<String>? addressees,
+    final String? title,
+    final String? definitionOfDone,
   }) async {
     admitCalls++;
     admittedTasks.add(task);

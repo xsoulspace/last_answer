@@ -7,16 +7,17 @@ import 'package:lastanswer/data_agents/supervised/supervised_world.dart';
 import 'package:lastanswer/data_journal/realm_world.dart';
 import 'package:lastanswer/data_journal/world_state_service.dart';
 import 'package:lastanswer/ui_chat/palette_health.dart';
-import 'package:oka_supervisor/oka_supervisor.dart';
-import 'package:xsoulspace_agentic_host/xsoulspace_agentic_host.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:xsoulspace_agentic_harness/xsoulspace_agentic_harness.dart';
+import 'package:xsoulspace_agentic_host/xsoulspace_agentic_host.dart';
 
 /// Phase 1d — the world's read model: ONE dynamic assembly of the
 /// daemon truth, the DISCOVERED palette (never a hardcoded cast), the
-/// journal projections and the arm seam (leg B G2–G5), plus the G1
-/// scheduler truth: the delegation lane's claimant pump read from the
-/// oka supervisor registry, and the arm refusals that NAME the
-/// component missing its artifact.
+/// journal projections and the arm seam (leg B G2–G5). Since harness
+/// ADR 0156 the executor is the daemon's own: its presence is read off
+/// the journal (never the oka registry) and the arm converges the daemon
+/// alone. Work items (ADR 0154/0155) project and move in-process as the
+/// seated human.
 void main() {
   late Directory tempRoot;
   late Directory deviceHome;
@@ -84,11 +85,7 @@ void main() {
         {'id': 'qwen', 'builtin': true, 'role': 'generative'},
         {'id': 'laya', 'builtin': true, 'role': 'decision'},
         {'id': 'jev', 'builtin': true, 'role': 'decision'},
-        {
-          'id': 'apple_foundation_afm',
-          'builtin': true,
-          'role': 'generative',
-        },
+        {'id': 'apple_foundation_afm', 'builtin': true, 'role': 'generative'},
       ],
     },
   };
@@ -166,6 +163,7 @@ void main() {
   }
 
   setUp(() async {
+    SharedPreferences.setMockInitialValues(<String, Object>{});
     tempRoot = Directory.systemTemp.createTempSync('world_state_test');
     deviceHome = Directory('${tempRoot.path}/home')
       ..createSync(recursive: true);
@@ -251,7 +249,9 @@ void main() {
     });
 
     test('a dead daemon renders down, never an error surface', () async {
-      final service = await buildService(doctorOverride: (_) => doctor(live: false));
+      final service = await buildService(
+        doctorOverride: (_) => doctor(live: false),
+      );
       await service.refresh();
 
       expect(service.daemonLive, isFalse);
@@ -272,76 +272,199 @@ void main() {
     });
   });
 
-  group('the scheduler truth + the arm refusals (G1)', () {
-    /// A pid that is dead by the time it is used: a spawned-and-reaped
-    /// `/bin/sh` exit (the pid probe is `kill -0`, so a reaped pid is
-    /// honestly down).
-    Future<int> exitedPid() async {
-      final process = await Process.start('/bin/sh', ['-c', 'exit 0']);
-      await process.exitCode;
-      return process.pid;
-    }
-
-    SupervisorRecord schedulerRecord({required final int? pid}) =>
-        SupervisorRecord(
-          componentId: 'ecsai-scheduler',
-          providerName: 'leased-scheduler',
-          shape: 'service',
-          revisionHash: 'testrevision1',
-          epoch: 1,
-          killPolicy: KillPolicy.spawned,
-          startedAt: DateTime.now().toUtc(),
-          restartCount: 0,
-          windowStartedAt: DateTime.now().toUtc(),
-          trigger: 'none',
-          pid: pid,
-          handle: 'ecsai-scheduler',
-        );
-
-    test('schedulerLive/schedulerPid read the oka registry record', () async {
-      final registry = MachineRegistry(root: '${tempRoot.path}/oka-registry');
-      registry.upsert(
-        schedulerRecord(pid: pid), // the test process: alive
-        scope: registry.scopeFor(worldHome),
-      );
-      final service = await buildService()..debugSupervisorRegistry = registry;
-      await service.refresh();
-
-      expect(service.schedulerLive, isTrue);
-      expect(service.schedulerPid, pid);
-
-      // A record naming a DEAD pid reads down — the record is evidence,
-      // the pid probe is the truth.
-      final dead = await exitedPid();
-      registry.upsert(
-        schedulerRecord(pid: dead),
-        scope: registry.scopeFor(worldHome),
-      );
-      await service.refresh();
-      expect(service.schedulerLive, isFalse);
-      expect(service.schedulerPid, dead);
-    });
-
-    test('no record: the scheduler is honestly down, never an error', () async {
+  group('agents lifecycle — the human decides WHEN, never the process', () {
+    test('whenNeeded is the first-entry default; off refuses by name and '
+        'spawns nothing', () async {
       final service = await buildService(
-        doctorOverride: (_) => doctor(root: configRoot),
-      )..debugSupervisorRegistry = MachineRegistry(
-        root: '${tempRoot.path}/oka-empty',
+        doctorOverride: (_) => doctor(live: false, exePresent: true),
       );
+      var spawned = 0;
+      service.debugStartWorld =
+          ({
+            required final daemonExecutablePath,
+            final workspaceHint,
+            final daemonLogPath,
+          }) async {
+            spawned += 1;
+            return <String, Object?>{'ok': true};
+          };
       await service.refresh();
+      expect(service.agentsMode, AgentsMode.whenNeeded);
 
-      expect(service.schedulerLive, isFalse);
-      expect(service.schedulerPid, isNull);
-      expect(service.harnessRoot, configRoot);
+      service.agentsMode = AgentsMode.off;
+      expect(await service.requestAgents(), isFalse);
+      expect(service.agentsWaitReason, 'agents_mode_off');
+      expect(spawned, 0);
+
+      // Persisted: the choice is on disk for the next service to read.
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('ecsai.agentsMode'), 'off');
+      addTearDown(service.dispose);
     });
 
     test(
-      'the arm refuses by name when the scheduler script is absent',
+      'always calls the EXISTING arm verbatim (named refusal survives)',
       () async {
+        final service = await buildService(
+          doctorOverride: (_) => doctor(live: false),
+        );
+        await service.refresh();
+        service.agentsMode = AgentsMode.always;
+
+        expect(await service.requestAgents(), isFalse);
+        expect(service.armError, 'daemon_artifact_absent');
+        expect(service.armFindings.single, contains('AOT daemon'));
+        addTearDown(service.dispose);
+      },
+    );
+
+    test(
+      'whenNeeded publishes ONE consent; deny never spawns, allow arms',
+      () async {
+        var spawned = 0;
+        final service = await buildService(
+          doctorOverride: (_) => doctor(live: false, exePresent: true),
+        );
+        service.debugStartWorld =
+            ({
+              required final daemonExecutablePath,
+              final workspaceHint,
+              final daemonLogPath,
+            }) async {
+              spawned += 1;
+              return <String, Object?>{'ok': true};
+            };
+        await service.refresh();
+
+        final first = service.requestAgents();
+        final second = service.requestAgents();
+        final consent = service.pendingAgentsConsent;
+        expect(consent, isNotNull);
+        // A concurrent need reuses the SAME decision — one sheet, not two.
+        expect(service.pendingAgentsConsent, same(consent));
+
+        consent!.resolve(false);
+        expect(await first, isFalse);
+        expect(await second, isFalse);
+        expect(spawned, 0);
+        expect(service.agentsWaitReason, 'agents_consent_declined');
+        expect(service.pendingAgentsConsent, isNull);
+
+        final third = service.requestAgents();
+        service.pendingAgentsConsent!.resolve(true);
+        expect(await third, isTrue);
+        expect(spawned, 1);
+        addTearDown(service.dispose);
+      },
+    );
+
+    test(
+      'the web unsupported report is a named refusal, never a no-op',
+      () async {
+        final service = await buildService(
+          doctorOverride: (_) => doctor(live: false),
+        );
+        await service.refresh();
+        service.debugAgentsUnsupported = true;
+        expect(await service.requestAgents(), isFalse);
+        expect(service.agentsWaitReason, 'agents_unavailable_here');
+        expect(service.agentsUnsupported, isTrue);
+        addTearDown(service.dispose);
+      },
+    );
+
+    test(
+      'no short poll: one named long safety refresh + dirty notifications',
+      () async {
+        expect(kAgentsHealthSafetyRefresh, const Duration(seconds: 60));
+        final service = await buildService(
+          doctorOverride: (_) => doctor(exePresent: true),
+        );
+        await service.refresh();
+        var notifications = 0;
+        void listener() => notifications += 1;
+        service.addListener(listener);
+        await service.refresh();
+        final afterFirst = notifications;
+        await service.refresh(); // identical projection — nothing moved
+        expect(notifications, afterFirst);
+        service.removeListener(listener);
+        addTearDown(service.dispose);
+      },
+    );
+  });
+
+  group('the executor presence + the arm (harness ADR 0156)', () {
+    /// The executor's presence row, as the scheduler writes it beside the
+    /// queue's own coordination records.
+    Future<void> writeExecutorPresence({
+      required final String state,
+      final String reason = '',
+      final DateTime? updatedAt,
+    }) => store.transact((tx) {
+      tx.put('coordination', 'executor', <String, Object?>{
+        'state': state,
+        'schedulerId': 'ecsai-executor',
+        'pid': pid,
+        'startedAt': '2026-11-26T10:00:00.000Z',
+        if (reason.isNotEmpty) 'reason': reason,
+        'updatedAt': (updatedAt ?? DateTime.now().toUtc()).toIso8601String(),
+      });
+    });
+
+    test('executorLive reads the journal presence row, never the oka '
+        'registry', () async {
+      await writeExecutorPresence(state: 'running');
+      final service = await buildService();
+      await service.refresh();
+
+      expect(service.executorLive, isTrue);
+      expect(service.executor.pid, pid);
+      expect(service.executor.schedulerId, 'ecsai-executor');
+      expect(service.executor.reason, isNull);
+
+      // A running row older than the harness's 45 s staleness bound
+      // reads as NOT live: its executor stopped heartbeating (killed,
+      // crashed, a machine that slept) and says so by name.
+      await writeExecutorPresence(
+        state: 'running',
+        updatedAt: DateTime.now().toUtc().subtract(const Duration(seconds: 60)),
+      );
+      await service.refresh();
+      expect(service.executorLive, isFalse);
+      expect(service.executor.reason, 'executor_stale');
+    });
+
+    test(
+      'a stopped executor names why it left; no row is no executor',
+      () async {
+        await writeExecutorPresence(state: 'stopped', reason: 'idle_exit');
+        final service = await buildService(
+          doctorOverride: (_) => doctor(root: configRoot),
+        );
+        await service.refresh();
+        expect(service.executorLive, isFalse);
+        expect(service.executor.reason, 'idle_exit');
+
+        // No presence row at all: none was ever started.
+        await store.transact((tx) => tx.remove('coordination', 'executor'));
+        await service.refresh();
+        expect(service.executorLive, isFalse);
+        expect(service.executor.reason, 'no_executor');
+        // The harness root stays an informational fact.
+        expect(service.harnessRoot, configRoot);
+      },
+    );
+
+    test('the arm converges the daemon only: no scheduler entrypoint is '
+        'asked for', () async {
       // A fake harness checkout that EXISTS but carries no
-      // pkgs/xsoulspace_agentic_afm/bin/realm_scheduler.dart.
+      // pkgs/xsoulspace_agentic_host/bin/afm_realm_scheduler.dart. Before
+      // ADR 0156 that refused the whole arm; the daemon now starts its
+      // own executor from its own executable.
       final fakeHarness = '${tempRoot.path}/harness-checkout';
       Directory(fakeHarness).createSync(recursive: true);
+      Map<String, Object?>? seen;
       final service = await buildService(
         doctorOverride: (_) => doctor(
           exePresent: true,
@@ -349,51 +472,111 @@ void main() {
           root: fakeHarness,
         ),
       );
+      service.debugStartWorld =
+          ({
+            required final daemonExecutablePath,
+            final workspaceHint,
+            final daemonLogPath,
+          }) async {
+            seen = <String, Object?>{
+              'exe': daemonExecutablePath,
+              'workspace': workspaceHint,
+              'log': daemonLogPath,
+            };
+            return <String, Object?>{
+              'ok': true,
+              'daemon': {'live': true, 'pid': 7},
+              'components': supervisedWorldComponentIds,
+            };
+          };
       await service.refresh();
 
       final report = await service.armWorld();
 
-      expect(report['ok'], isFalse);
-      expect(report['bounce'], 'scheduler_entrypoint_absent');
-      // The refusal NAMES the component missing its artifact AND lists
-      // the world's components (the arm is both-or-neither).
-      expect(report['component'], 'ecsai-scheduler');
-      expect(report['components'], ['ecsai-daemon', 'ecsai-scheduler']);
-      expect(service.armState, WorldArmState.error);
-      expect(service.armError, 'scheduler_entrypoint_absent');
-      expect(
-        service.armFindings.single,
-        contains(schedulerEntrypointPath(fakeHarness)),
-      );
+      expect(report['ok'], isTrue, reason: '$report');
+      expect(seen?['exe'], '$fakeHarness/build/ecsai_daemon.exe');
+      expect(seen?['log'], '$worldHome/daemon-app.log');
+      expect(report['components'], ['ecsai-daemon']);
+      expect(service.armState, WorldArmState.idle);
+      expect(service.armError, isNull);
     });
 
-    test('the arm refuses by name when no harness root was resolved', () async {
+    test('an unresolved harness root is not a refusal', () async {
+      // Before ADR 0156 the arm refused `harness_root_unresolved`: the
+      // scheduler's script-only entrypoint had to be located first. The
+      // daemon resolves its own executor; the root is informational.
+      var called = 0;
       final service = await buildService(
         doctorOverride: (_) => doctor(exePresent: true),
       );
+      service.debugStartWorld =
+          ({
+            required final daemonExecutablePath,
+            final workspaceHint,
+            final daemonLogPath,
+          }) async {
+            called += 1;
+            return <String, Object?>{
+              'ok': true,
+              'components': supervisedWorldComponentIds,
+            };
+          };
       await service.refresh();
+      expect(service.harnessRoot, isNull);
 
       final report = await service.armWorld();
 
-      expect(report['ok'], isFalse);
-      expect(report['bounce'], 'harness_root_unresolved');
-      expect(report['component'], 'ecsai-scheduler');
-      expect(service.armState, WorldArmState.error);
-      expect(service.armError, 'harness_root_unresolved');
-      expect(service.armFindings.single, contains('ECSAID_ROOT'));
+      expect(report['ok'], isTrue, reason: '$report');
+      expect(called, 1);
     });
 
     test('the daemon artifact is still the FIRST refusal', () async {
+      var called = 0;
       final service = await buildService(
         doctorOverride: (_) => doctor(root: configRoot),
       );
+      service.debugStartWorld =
+          ({
+            required final daemonExecutablePath,
+            final workspaceHint,
+            final daemonLogPath,
+          }) async {
+            called += 1;
+            return <String, Object?>{'ok': true};
+          };
       await service.refresh();
 
       final report = await service.armWorld();
 
       expect(report['bounce'], 'daemon_artifact_absent');
       expect(report['component'], 'ecsai-daemon');
-      expect(report['components'], ['ecsai-daemon', 'ecsai-scheduler']);
+      expect(report['components'], ['ecsai-daemon']);
+      expect(called, 0, reason: 'nothing spawns before the artifact exists');
+    });
+
+    test('a failed converge lands as an arm error with its findings', () async {
+      final service = await buildService(
+        doctorOverride: (_) => doctor(exePresent: true),
+      );
+      service.debugStartWorld =
+          ({
+            required final daemonExecutablePath,
+            final workspaceHint,
+            final daemonLogPath,
+          }) async => <String, Object?>{
+            'ok': false,
+            'bounce': 'world_converge_failed',
+            'findings': ['ecsai-daemon: readiness timeout within 30000ms'],
+            'components': supervisedWorldComponentIds,
+          };
+      await service.refresh();
+
+      final report = await service.armWorld();
+
+      expect(report['ok'], isFalse);
+      expect(service.armState, WorldArmState.error);
+      expect(service.armError, 'world_converge_failed');
+      expect(service.armFindings.single, contains('ecsai-daemon'));
     });
   });
 
@@ -422,9 +605,7 @@ void main() {
       // The global config gains the palette (merged beside the
       // escalation ladder the ladder test reads).
       Directory('${deviceHome.path}/.xsoulspace').createSync(recursive: true);
-      File(
-        '${deviceHome.path}/.xsoulspace/config.json',
-      ).writeAsStringSync(
+      File('${deviceHome.path}/.xsoulspace/config.json').writeAsStringSync(
         jsonEncode({
           'realm_actor_escalation': <String, String>{
             'modelscope_qwen38max': 'openrouter_deepseek',
@@ -620,6 +801,35 @@ void main() {
     });
 
     test(
+      'a settled task carries its terminal record off the results row',
+      () async {
+        // The harness queue writes the terminal record to its OWN
+        // `durable_task_results` row, never onto the task row (the row
+        // carries only the state word and the settle stamp).
+        await store.transact((tx) {
+          tx.put('durable_task_results', 'task-done', <String, Object?>{
+            'taskId': 'task-done',
+            'state': 'succeeded',
+            'epoch': 1,
+            'at': '2026-11-05T17:00:05Z',
+            'reason': 'frozen_check_passed',
+            'result': {'summary': 'the note is in docs/notes.md'},
+            'cancelRequested': false,
+          });
+        });
+        final service = await buildService();
+        await service.refresh();
+
+        final done = service.tasks.last;
+        expect(done.taskId, 'task-done');
+        expect(done.state, 'succeeded');
+        expect(done.summary, 'the note is in docs/notes.md');
+        // The row's own settle stamp wins over the record's.
+        expect(done.at, '2026-11-05T17:00:00Z');
+      },
+    );
+
+    test(
       'telemetry keeps the newest row per actor with its cache rate',
       () async {
         final service = await buildService();
@@ -656,56 +866,245 @@ void main() {
       service.debugPermissionsOverride = null;
     });
   });
+  group('work items (harness ADR 0154/0155): the in-process item verbs', () {
+    ProfileActorAuthority human(final String actor) => ProfileActorAuthority(
+      actor: actor,
+      conversationId: 'lastanswer',
+      actorReference: 'persistent-entity:realm-actor:$actor',
+      projectId: worldHome,
+      projectRoot: worldHome,
+    );
+
+    test('no seated human: every item verb answers realm_not_ready', () async {
+      final service = await buildService();
+      await service.refresh();
+      expect(service.humanActorId, isNull);
+
+      final envelope = await service.itemCreate(
+        kind: 'idea',
+        task: 'a thought',
+      );
+      expect(envelope['ok'], isFalse);
+      expect(envelope['bounce'], 'realm_not_ready');
+    });
+
+    test('the human creates, moves and posts on an item in-process', () async {
+      final service = await buildService();
+      service.humanAuthority = () => human('human-1');
+      await service.refresh();
+
+      final created = await service.itemCreate(
+        kind: 'goal',
+        task: 'Ship the Work screen',
+        definitionOfDone: 'a session resumes real work from an item',
+      );
+      expect(created['ok'], isTrue, reason: '$created');
+      final itemId = created['itemId']! as String;
+      // The create re-read the journal: the row is the harness's fold.
+      final row = service.workItems.single;
+      expect(row.itemId, itemId);
+      expect(row.kind, 'goal');
+      expect(row.status, 'active');
+      expect(row.isOpen, isTrue);
+      expect(row.definitionOfDone, 'a session resumes real work from an item');
+      expect(row.wish, isFalse);
+      expect(row.actorId, 'human-1');
+
+      // The owner retires the goal from Last Answer: one status beat.
+      final moved = await service.itemStatus(
+        itemId,
+        'achieved',
+        reason: 'shipped',
+      );
+      expect(moved['ok'], isTrue, reason: '$moved');
+      expect(moved['status'], 'achieved');
+      expect(moved['statusReason'], 'shipped');
+      // The harness list folds OPEN work; a closed row leaves the
+      // board. Its exact status is the move's own receipt above.
+      expect(service.openWorkItems, isEmpty);
+
+      final said = await service.itemSay(
+        itemId,
+        'retro: the screen merged three lenses',
+      );
+      expect(said['ok'], isTrue, reason: '$said');
+      final shown = await service.itemShow(itemId);
+      final threadId = shown['threadId']! as String;
+      // The thread's record: the item beat, its opening status beat,
+      // the status beat that retired the goal, the contribution.
+      expect(await service.itemBeats(threadId), hasLength(4));
+      // A contribution never moves the item: only typed beats do. The
+      // move's own receipt above carries the settled status verbatim;
+      // `task show` still answers the exact record (no board re-summary).
+      expect(shown['ok'], isTrue, reason: '$shown');
+    });
+
+    test('a refusal is the harness envelope, verbatim', () async {
+      final service = await buildService();
+      service.humanAuthority = () => human('human-2');
+      await service.refresh();
+
+      final created = await service.itemCreate(
+        kind: 'task',
+        task: 'a tracked task',
+      );
+      final itemId = created['itemId']! as String;
+      // In-process creation is never runnable: no attempt is admitted.
+      expect(service.workItems.single.attempts, isEmpty);
+
+      // `superseded` names its successor.
+      final refused = await service.itemStatus(itemId, 'superseded');
+      expect(refused['ok'], isFalse);
+      expect(refused['bounce'], 'item_successor_required');
+
+      // A word outside the kind's vocabulary is refused by name.
+      final unknown = await service.itemStatus(itemId, 'done-ish');
+      expect(unknown['ok'], isFalse);
+      expect(unknown['bounce'], 'item_status_unknown');
+
+      // An item that is not there (or not this human's to open).
+      final ghost = await service.itemShow('item-ghost');
+      expect(ghost['ok'], isFalse);
+      expect(ghost['bounce'], 'task_not_visible');
+    });
+
+    test("the status vocabulary is the lifecycle's, per kind", () {
+      expect(workStatusVocabulary('goal'), ['abandoned', 'achieved', 'active']);
+      expect(workStatusVocabulary('task'), [
+        'blocked',
+        'failed',
+        'open',
+        'superseded',
+        'verified',
+      ]);
+      expect(workStatusVocabulary('nope'), isEmpty);
+    });
+
+    test('the board reads the harness list: a pre-item queue row is '
+        'adopted as a read-only record', () async {
+      await store.transact((tx) {
+        tx.put('durable_tasks', 'task-adopt-me', <String, Object?>{
+          'taskId': 'task-adopt-me',
+          'state': 'cancelled',
+          'payload': {'prompt': 'a run from before items'},
+          'actorId': 'human-1',
+          'admittedAt': '2026-11-03T11:00:00.000Z',
+        });
+      });
+      final service = await buildService();
+      service.humanAuthority = () => human('human-1');
+      await service.refresh();
+
+      // A terminal pre-item run record is not on the OPEN board. Its
+      // exact record is the queue receipt below — read verbatim through
+      // `task show`, never re-summarized into a board row.
+      expect(service.openWorkItems, isEmpty);
+      final shown = await service.itemShow('task-adopt-me');
+      expect(shown['ok'], isTrue, reason: '$shown');
+      expect(shown['state'], 'cancelled');
+      expect(shown['kind'], isNull);
+      expect(shown['status'], isNull);
+    });
+
+    test('queue health counts running, queued and waiting-on-you', () async {
+      await store.transact((tx) {
+        tx.put('durable_tasks', 'task-queued', <String, Object?>{
+          'taskId': 'task-queued',
+          'state': 'queued',
+          'payload': {'prompt': 'waiting'},
+        });
+        tx.put('work_items', 'item-addressed', <String, Object?>{
+          'itemId': 'item-addressed',
+          'threadId': 'thread-addressed',
+          'kind': 'task',
+          'status': 'open',
+          // The list applies the task law: a row the human's seat may
+          // not read is not on the human's board. A hand-written row
+          // with no project is readable only where the law says so.
+          'visibility': 'realm',
+          'actorId': 'scout',
+          'addressees': ['human-1'],
+          'cites': <Object?>[],
+          'dependsOn': <Object?>[],
+          'acceptance': {'kind': 'none'},
+          'acceptanceState': 'unverified',
+          'wish': false,
+          'attempts': <Object?>[],
+          'createdAt': '2026-11-26T10:00:00.000Z',
+          'updatedAt': '2026-11-26T10:00:00.000Z',
+        });
+      });
+      final service = await buildService();
+      service.humanAuthority = () => human('human-1');
+      await service.refresh();
+
+      // `task-running` (setUp) runs; `task-queued` waits; one open item
+      // names the human; no executor wrote a presence row.
+      final health = service.queueHealth;
+      expect(health.running, 1);
+      expect(health.queued, 1);
+      expect(health.waitingOnYou, 1);
+      expect(health.executorLive, isFalse);
+      expect(health.quiet, isFalse);
+
+      // Without a seated human nothing is "yours".
+      service.humanAuthority = null;
+      expect(service.queueHealth.waitingOnYou, 0);
+    });
+  });
+
   // Wave N5 — task honesty: the detail pane reads the durable row
   // VERBATIM, the cancel rides the queue's own verb, and bounces name
   // their input (the stuck-rehearsal-row law: nothing is "running"
   // that the queue calls queued).
   group('task honesty (wave N5)', () {
-    test('detail verbatim, events raw, cancel through the queue verb',
-        () async {
-      final service = await buildService();
-      await service.refresh();
-      // Admit through the queue's OWN verb: the row shape is the
-      // queue's contract, not a test fixture guess.
-      final admitted = await DurableTaskQueue(store: store).admit(
-        const DurableTaskRequest(
-          requestId: 'req-stuck',
-          model: 'openrouter_deepseek',
-          frozenCheck: <String, Object?>{'kind': 'task'},
-          payload: <String, Object?>{
-            'prompt': 'ADR 0118 fixture task — confirm universal creation.',
-          },
-        ),
-        authority: const DurableTaskAuthority(
-          actorId: 'scout',
-          projectId: '/proj/sealed',
-        ),
-      );
-      final taskId = admitted.taskId;
+    test(
+      'detail verbatim, events raw, cancel through the queue verb',
+      () async {
+        final service = await buildService();
+        await service.refresh();
+        // Admit through the queue's OWN verb: the row shape is the
+        // queue's contract, not a test fixture guess.
+        final admitted = await DurableTaskQueue(store: store).admit(
+          const DurableTaskRequest(
+            requestId: 'req-stuck',
+            model: 'openrouter_deepseek',
+            frozenCheck: <String, Object?>{'kind': 'task'},
+            payload: <String, Object?>{
+              'prompt': 'ADR 0118 fixture task — confirm universal creation.',
+            },
+          ),
+          authority: const DurableTaskAuthority(
+            actorId: 'scout',
+            projectId: '/proj/sealed',
+          ),
+        );
+        final taskId = admitted.taskId;
 
-      final detail = await service.taskDetail(taskId);
-      expect(detail?['state'], 'queued');
-      expect(
-        (detail?['payload'] as Map<Object?, Object?>?)?['prompt'],
-        contains('ADR 0118'),
-      );
-      // Admission itself is a control event; cancel adds more.
-      final eventsBefore = await service.taskEvents(taskId);
-      expect(eventsBefore, isNotEmpty);
+        final detail = await service.taskDetail(taskId);
+        expect(detail?['state'], 'queued');
+        expect(
+          (detail?['payload'] as Map<Object?, Object?>?)?['prompt'],
+          contains('ADR 0118'),
+        );
+        // Admission itself is a control event; cancel adds more.
+        final eventsBefore = await service.taskEvents(taskId);
+        expect(eventsBefore, isNotEmpty);
 
-      final receipt = await service.taskCancel(taskId);
-      expect(receipt['ok'], true, reason: 'bounce: ${receipt['bounce']}');
-      final after = await service.taskDetail(taskId);
-      expect(after?['state'], 'cancelled');
-      expect(
-        (await service.taskEvents(taskId)).length,
-        greaterThan(eventsBefore.length),
-      );
+        final receipt = await service.taskCancel(taskId);
+        expect(receipt['ok'], true, reason: 'bounce: ${receipt['bounce']}');
+        final after = await service.taskDetail(taskId);
+        expect(after?['state'], 'cancelled');
+        expect(
+          (await service.taskEvents(taskId)).length,
+          greaterThan(eventsBefore.length),
+        );
 
-      // A ghost id bounces by name, verbatim.
-      final bounce = await service.taskCancel('task-ghost');
-      expect(bounce['ok'], isFalse);
-      expect('${bounce['bounce']}', contains('task_not_found'));
-    });
+        // A ghost id bounces by name, verbatim.
+        final bounce = await service.taskCancel('task-ghost');
+        expect(bounce['ok'], isFalse);
+        expect('${bounce['bounce']}', contains('task_not_found'));
+      },
+    );
   });
 }

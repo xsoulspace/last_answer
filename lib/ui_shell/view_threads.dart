@@ -30,7 +30,14 @@ final class ThreadsView extends StatelessWidget {
   @override
   Widget build(final BuildContext context) {
     final l10n = context.l10n;
+    // A WORK ITEM's thread is not a thread this view lists (harness ADR
+    // 0154: an item is never a room) — it is reached through the Work
+    // surface's `work:` tabs, which carry the item's record with it.
     final threads = service?.threads ?? const <Map<String, Object?>>[];
+    final conversations = <Map<String, Object?>>[
+      for (final thread in threads)
+        if (thread['item'] == null) thread,
+    ];
     final previews = service?.beatPreviews() ?? const <String, String>{};
     final sessions = HarnessSessionRegistry.instance.sessions.entries.toList();
     return ListenableBuilder(
@@ -41,10 +48,10 @@ final class ThreadsView extends StatelessWidget {
         children: [
           Text(l10n.threadsWorld, style: shellSectionLabel(context)),
           const SizedBox(height: 6),
-          if (threads.isEmpty)
+          if (conversations.isEmpty)
             _QuietNote(text: l10n.threadsEmpty)
           else
-            for (final thread in threads)
+            for (final thread in conversations)
               _ThreadRow(
                 key: ValueKey('threads.row.${thread['threadId']}'),
                 thread: thread,

@@ -203,6 +203,12 @@ final class _ScriptedBrain implements ActorBrain {
   }) async => 'scripted';
 
   @override
+  Stream<String>? streamGenerate({
+    required String system,
+    required List<BrainTurn> turns,
+  }) => null;
+
+  @override
   String get label => 'scripted';
 
   @override

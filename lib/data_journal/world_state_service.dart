@@ -18,12 +18,13 @@
 /// live session registry.
 ///
 /// Process telemetry + read-only journal projections, never world
-/// authority: every absence degrades to a named quiet state, and the
-/// one WRITE this service performs is the supervised WORLD converge —
-/// daemon AND realm scheduler in one oka pass (leg B G1: the scheduler
-/// is the durable delegation lane's claimant pump; without it a `task
-/// op:create` sits `queued` forever) — plus the validated palette-config
-/// save.
+/// authority: every absence degrades to a named quiet state. The writes
+/// are the supervised WORLD converge — the resident DAEMON only (harness
+/// ADR 0156: the daemon starts the executor on demand and the executor
+/// leaves when the queue drains), the validated palette-config save, and
+/// the thin work-item verbs that ride the in-process seat tool as the
+/// device human (ADR 0154/0155) — every one answering an envelope, never
+/// an exception in the UI.
 library;
 
 import 'dart:async';
@@ -39,8 +40,8 @@ import 'package:lastanswer/data_journal/realm_world.dart';
 import 'package:lastanswer/ui_chat/actor_brain.dart';
 import 'package:lastanswer/ui_chat/palette_health.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:xsoulspace_agentic_host/xsoulspace_agentic_host.dart';
 import 'package:xsoulspace_agentic_harness/xsoulspace_agentic_harness.dart';
+import 'package:xsoulspace_agentic_host/xsoulspace_agentic_host.dart';
 
 export 'package:lastanswer/data_journal/journal_contracts.dart'
     show ActorTelemetry;
@@ -159,6 +160,234 @@ final class WorldTaskRow {
   bool get running => !terminal;
 }
 
+/// ADR 0154 / ADR 0155 — one work item (an idea, a goal or a task),
+/// projected from the realm journal's `work_items` collection. An item
+/// IS a thread of beats; the row is the harness's own fold of that
+/// thread (a projection rewritten with every typed beat), read here
+/// VERBATIM — LA adds no state of its own and never edits the row.
+@immutable
+final class WorkItemRow {
+  const WorkItemRow({
+    required this.itemId,
+    required this.threadId,
+    required this.kind,
+    required this.status,
+    required this.actorId,
+    required this.addressees,
+    required this.cites,
+    required this.dependsOn,
+    required this.acceptance,
+    required this.acceptanceState,
+    required this.wish,
+    required this.attempts,
+    this.title,
+    this.firstLine,
+    this.statusReason,
+    this.statusBy,
+    this.statusAt,
+    this.statusSuccessor,
+    this.statusBlockedOn = const <String>[],
+    this.verdictBy,
+    this.verdictNote,
+    this.owner,
+    this.projectId,
+    this.visibility,
+    this.parentId,
+    this.supersededBy,
+    this.definitionOfDone,
+    this.createdAt,
+    this.updatedAt,
+    this.attemptCount,
+    this.latestState,
+    this.legacy = false,
+  });
+
+  final String itemId;
+
+  /// The item's conversation thread; EMPTY for an adopted pre-item run
+  /// record, which has no thread until its first write.
+  final String threadId;
+
+  /// `idea` | `goal` | `task` (the harness `WorkItemKind` wire word).
+  final String kind;
+
+  /// The one-line title stored verbatim; null when the item has none —
+  /// an absent key, never a body shortened to look like one (ADR 0154
+  /// §5).
+  final String? title;
+
+  /// The body's first line — a DISPLAY affordance for an untitled item.
+  /// The whole body is the thread's first beat and is read whole through
+  /// [WorldStateService.itemShow]; nothing stored is ever shortened.
+  final String? firstLine;
+
+  /// idea: `active|abandoned`; goal: `active|achieved|abandoned`; task:
+  /// `open|blocked|verified|failed|superseded` (the default lifecycle's
+  /// words, harness ADR 0155 §5).
+  final String status;
+  final String? statusReason;
+  final String? statusBy;
+  final String? statusAt;
+
+  /// The successor a `superseded` status beat named.
+  final String? statusSuccessor;
+
+  /// What a `blocked` status beat named as the block's cause (item ids).
+  final List<String> statusBlockedOn;
+
+  /// The review verdict's author and note, when a verdict was given.
+  final String? verdictBy;
+  final String? verdictNote;
+
+  /// The item's declared owner, when it has one (the creator by
+  /// default; null is the row's own absence).
+  final String? owner;
+
+  /// The creator.
+  final String actorId;
+  final String? projectId;
+
+  /// `actor|workspace|realm` (ADR 0151); null on a row declaring none.
+  final String? visibility;
+  final List<String> addressees;
+  final String? parentId;
+  final List<String> cites;
+  final List<String> dependsOn;
+  final String? supersededBy;
+
+  /// `{kind: none|check|structural|review, ...}` verbatim.
+  final Map<String, Object?> acceptance;
+
+  /// `unverified|accepted|rejected`.
+  final String acceptanceState;
+  final String? definitionOfDone;
+
+  /// A goal with no definition of done.
+  final bool wish;
+
+  /// The `durable_tasks` ids of the item's attempts (a retry is a new
+  /// one; empty for an idea, a goal, or a task that never ran).
+  final List<String> attempts;
+  final String? createdAt;
+  final String? updatedAt;
+
+  /// Open work (the orientation raycast's reading): `active`, `open` or
+  /// `blocked`.
+  bool get isOpen =>
+      status == 'active' || status == 'open' || status == 'blocked';
+
+  /// How many attempts the item has. A row read from the harness list
+  /// knows the count, not the ids; the ids are the detail's.
+  int get attemptTotal => attemptCount ?? attempts.length;
+
+  /// The latest attempt's queue state (`queued`, `leased`, `started`,
+  /// settled words) when the list row carried one.
+  final String? latestState;
+
+  /// The number of attempts when the row came from the harness list.
+  final int? attemptCount;
+
+  /// True for a pre-item queue row the harness list adopts read-only: a
+  /// run record with no item thread. Its status is DERIVED from the
+  /// queue state (queued → open, succeeded → verified, anything else
+  /// → failed: an unproven outcome is a visible failure).
+  final bool legacy;
+
+  /// An attempt holds a lease right now.
+  bool get inProgress => latestState == 'leased' || latestState == 'started';
+}
+
+/// ADR 0156 §6 — whether an EXECUTOR is live, read off the journal's
+/// presence row (`coordination/executor`, the harness
+/// `executorPresenceReport` shape). The executor (the scheduler and its
+/// actor processes) starts on demand and leaves when the queue drains,
+/// so "not live" is a normal resting state that names its reason.
+@immutable
+final class WorldExecutor {
+  const WorldExecutor({
+    this.live = false,
+    this.schedulerId,
+    this.pid,
+    this.since,
+    this.updatedAt,
+    this.reason,
+  });
+
+  factory WorldExecutor.fromRow(
+    final Map<String, Object?>? row, {
+    final DateTime? now,
+  }) {
+    final report = executorPresenceReport(row, now: now);
+    return WorldExecutor(
+      live: report['live'] == true,
+      schedulerId: report['schedulerId'] as String?,
+      pid: report['pid'] as int?,
+      since: report['since'] as String?,
+      updatedAt: report['updatedAt'] as String?,
+      reason: report['reason'] as String?,
+    );
+  }
+
+  /// No executor ever wrote a presence row.
+  static const WorldExecutor none = WorldExecutor(reason: 'no_executor');
+
+  /// Running AND heartbeating (a running row older than the harness's
+  /// 45 s staleness bound reads as not live).
+  final bool live;
+  final String? schedulerId;
+  final int? pid;
+
+  /// When the executor's current run started.
+  final String? since;
+  final String? updatedAt;
+
+  /// Why no executor is live: its own exit reason, `executor_stale` (a
+  /// running row that stopped heartbeating) or `no_executor`. Null live.
+  final String? reason;
+}
+
+/// ADR 0156 §6 — queue health, the status edge's reading: how many
+/// attempts run, how many wait in the queue, how many open items are
+/// addressed to the seated human, and whether an executor is live.
+@immutable
+final class WorldQueueHealth {
+  const WorldQueueHealth({
+    required this.running,
+    required this.queued,
+    required this.waitingOnYou,
+    required this.executorLive,
+  });
+
+  /// Attempts leased or started (not terminal, past the queue).
+  final int running;
+
+  /// Attempts admitted and waiting for an executor.
+  final int queued;
+
+  /// Open items that name the seated human among their addressees.
+  final int waitingOnYou;
+
+  /// Whether an executor is live right now ([WorldStateService.executor]
+  /// names the reason when not).
+  final bool executorLive;
+
+  /// Nothing running, nothing queued, nothing addressed to the human.
+  bool get quiet => running == 0 && queued == 0 && waitingOnYou == 0;
+}
+
+/// The status words the default lifecycle (harness ADR 0155 §5,
+/// `goal_vector_v1`) gives one item kind — the menu an item surface
+/// offers. The harness owns the vocabulary; an item under another
+/// lifecycle refuses a foreign word by name and the surface renders the
+/// refusal with the list of known words.
+List<String> workStatusVocabulary(final String kind) {
+  final parsed = WorkItemKind.parse(kind);
+  if (parsed == null) return const <String>[];
+  final words = const GoalVectorLifecycle().statusesFor(parsed).toList();
+  words.sort();
+  return words;
+}
+
 /// One pending permission from the live session registry (Lane A — the
 /// in-app agent-doc sessions; the reject-first inbox rows).
 @immutable
@@ -245,6 +474,52 @@ final class WorldVerdictRow {
 /// The daemon's arm state (G2's one-click converge).
 enum WorldArmState { idle, arming, error }
 
+/// How the app starts agents. The PROCESS is an implementation detail of
+/// acting agents: the human chooses WHEN they may start, never which
+/// binary runs. Persisted; [AgentsMode.whenNeeded] is the first-entry
+/// default — notes, ideas and chat never need a helper.
+enum AgentsMode { whenNeeded, always, off }
+
+extension AgentsModeWire on AgentsMode {
+  String get wireName => switch (this) {
+    AgentsMode.whenNeeded => 'whenNeeded',
+    AgentsMode.always => 'always',
+    AgentsMode.off => 'off',
+  };
+
+  static AgentsMode? parse(final Object? value) => switch (value) {
+    'whenNeeded' => AgentsMode.whenNeeded,
+    'always' => AgentsMode.always,
+    'off' => AgentsMode.off,
+    _ => null,
+  };
+}
+
+/// One pending human decision to turn agents on. Published by
+/// [WorldStateService.requestAgents] and answered by the shell's single
+/// decision sheet; the completer is the hand-off, never a second source
+/// of truth. Answering twice is a no-op.
+final class AgentsConsentRequest {
+  AgentsConsentRequest() : _done = Completer<bool>();
+
+  final Completer<bool> _done;
+  bool answered = false;
+
+  Future<bool> get answer => _done.future;
+
+  void resolve(final bool allow) {
+    if (answered) return;
+    answered = true;
+    if (!_done.isCompleted) _done.complete(allow);
+  }
+}
+
+/// The health lanes (daemon process + journal executor presence) have no
+/// notification stream of their own — unlike the journal's shared
+/// `watchLogGrowth`. This is the ONE named long safety refresh for those
+/// lanes; it is NOT a UI driver. The journal refreshes on append.
+const Duration kAgentsHealthSafetyRefresh = Duration(seconds: 60);
+
 /// The world's read model + the ONE write seam (arm/stop/restart the
 /// supervised daemon, save a validated palette config).
 final class WorldStateService extends ChangeNotifier {
@@ -256,6 +531,7 @@ final class WorldStateService extends ChangeNotifier {
     this.debugDeviceHome,
   }) : _health = health ?? PaletteHealthStore() {
     unawaited(_loadConfigRoot());
+    unawaited(_loadAgentsMode());
   }
 
   /// The device home the config chain reads (tests pin it so the
@@ -310,6 +586,131 @@ final class WorldStateService extends ChangeNotifier {
     }
   }
 
+  // ---- agents lifecycle (the human's WHEN, never the process) ----
+
+  static const String _agentsModePrefsKey = 'ecsai.agentsMode';
+  AgentsMode _agentsMode = AgentsMode.whenNeeded;
+
+  /// Read once at construction, beside the config root — an unreadable
+  /// preference keeps the first-entry default (never a silent `off`).
+  Future<void> _loadAgentsMode() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final parsed = AgentsModeWire.parse(prefs.getString(_agentsModePrefsKey));
+      if (parsed == null || parsed == _agentsMode) return;
+      _agentsMode = parsed;
+      _notifyIfChanged();
+    } on Object {
+      // A closed prefs lane keeps the session value — same honesty law.
+    }
+  }
+
+  AgentsMode get agentsMode => _agentsMode;
+
+  set agentsMode(final AgentsMode value) {
+    if (value == _agentsMode) return;
+    _agentsMode = value;
+    unawaited(_persistAgentsMode(value));
+    _notifyIfChanged();
+  }
+
+  Future<void> _persistAgentsMode(final AgentsMode mode) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_agentsModePrefsKey, mode.wireName);
+    } on Object {
+      // Session-only degradation, identical to the config-root law.
+    }
+  }
+
+  /// The ONE pending consent decision, null when no decision waits. The
+  /// shell listens through [notifyListeners] and shows exactly one sheet.
+  AgentsConsentRequest? _pendingConsent;
+  AgentsConsentRequest? get pendingAgentsConsent => _pendingConsent;
+
+  /// Why agents did not start on the last real need — named, so the work
+  /// item can say why it waits instead of silently stalling.
+  String? _agentsWaitReason;
+  String? get agentsWaitReason => _agentsWaitReason;
+
+  /// The web report's `unsupported` answer (no process runtime here).
+  /// The chrome renders "Agents are unavailable here" from this fact.
+  bool _agentsUnsupported = false;
+  bool get agentsUnsupported => debugAgentsUnsupported ?? _agentsUnsupported;
+
+  /// Test seam: pins the web-unsupported fact in a VM widget test.
+  @visibleForTesting
+  bool? debugAgentsUnsupported;
+
+  /// Test seam: auto-answer a published consent (a hermetic view without
+  /// a shell has no decision sheet to answer it).
+  @visibleForTesting
+  bool? debugAutoAnswerConsent;
+
+  /// A real need for acting agents. NEVER called by plain notes, ideas
+  /// or chat. Returns false honestly (no process spawn) when refused;
+  /// the reason rides [agentsWaitReason].
+  ///
+  /// A decision is published once and shared by every concurrent caller.
+  /// Once the human answers, `whenNeeded` arms through the EXISTING
+  /// `armWorld()` seam — every named refusal/finding stays verbatim.
+  Future<bool> requestAgents() async {
+    if (_daemonLive) {
+      _agentsWaitReason = null;
+      return true;
+    }
+    if (kIsWeb || (debugAgentsUnsupported ?? false)) {
+      // The supervised adapter's web stub answers `unsupported: true`
+      // (no dart:io): report the capability gap, never a silent no-op.
+      _agentsUnsupported = true;
+      _agentsWaitReason = 'agents_unavailable_here';
+      _notifyIfChanged();
+      return false;
+    }
+    switch (_agentsMode) {
+      case AgentsMode.off:
+        _agentsWaitReason = 'agents_mode_off';
+        _notifyIfChanged();
+        return false;
+      case AgentsMode.always:
+        final report = await armWorld();
+        final ok = report['ok'] == true;
+        if (!ok) {
+          _agentsWaitReason = '${report['bounce'] ?? 'world_arm_failed'}';
+        }
+        return ok;
+      case AgentsMode.whenNeeded:
+        final existing = _pendingConsent;
+        final fresh = existing == null;
+        final request = existing ?? AgentsConsentRequest();
+        if (fresh) {
+          _pendingConsent = request;
+          _agentsWaitReason = 'agents_consent_pending';
+          // A hermetic test without a shell answers BEFORE publish, so
+          // no orphan sheet ever opens (the shell skips answered ones).
+          final auto = debugAutoAnswerConsent;
+          if (auto != null) request.resolve(auto);
+          _notifyIfChanged();
+        }
+        final allow = await request.answer;
+        if (identical(_pendingConsent, request)) {
+          _pendingConsent = null;
+          _notifyIfChanged();
+        }
+        if (!allow) {
+          _agentsWaitReason = 'agents_consent_declined';
+          _notifyIfChanged();
+          return false;
+        }
+        final report = await armWorld();
+        final ok = report['ok'] == true;
+        if (!ok) {
+          _agentsWaitReason = '${report['bounce'] ?? 'world_arm_failed'}';
+        }
+        return ok;
+    }
+  }
+
   /// Test seam: replaces the host doctor probe (file IO) with a fixed
   /// report map (`daemon` + `daemonExe` sections).
   @visibleForTesting
@@ -351,33 +752,31 @@ final class WorldStateService extends ChangeNotifier {
   String? get worldHome => _worldHome ?? debugWorldHome;
 
   /// The harness checkout root the doctor resolved (`artifacts.root`,
-  /// the `ECSAID_ROOT` / walk-up law) — the scheduler entrypoint's
-  /// discovery base; null when unresolved (the arm then refuses by
-  /// name).
+  /// the `ECSAID_ROOT` / walk-up law) — an informational fact since ADR
+  /// 0156 (the resident daemon resolves its own executor from its own
+  /// executable; the arm refuses nothing on this root); null when
+  /// unresolved.
   String? get harnessRoot => _harnessRoot;
 
-  // ---- scheduler (the delegation lane's claimant pump, G1) ----
+  // ---- executor (the demand-driven executor's presence, ADR 0156 §6) ----
 
-  bool _schedulerLive = false;
-  int? _schedulerPid;
+  WorldExecutor _executor = WorldExecutor.none;
 
-  /// Whether the supervised scheduler's oka registry record names a LIVE
-  /// pid — the honest claimant fact for the durable delegation lane
-  /// (false: a `task op:create` will sit `queued` until the world is
-  /// armed). The scheduler has no pointer file; the record + pid probe
-  /// IS the truth.
-  bool get schedulerLive => _schedulerLive;
+  /// Whether an executor is live — the journal's own presence row
+  /// (`coordination/executor`), never an oka registry lease: since ADR
+  /// 0156 the resident daemon starts the executor on demand and it
+  /// leaves when the queue drains, so no Last Answer component owns it.
+  /// False is a normal resting state — read [executor] for the reason.
+  bool get executorLive => executor.live;
 
-  /// The scheduler's recorded pid, null when down or unknown.
-  int? get schedulerPid => _schedulerPid;
+  /// The executor's presence: live, since when, and — when not live —
+  /// the named reason.
+  WorldExecutor get executor => debugExecutorOverride ?? _executor;
 
-  /// Test seam: replaces the machine's oka supervisor registry for the
-  /// scheduler record read (tests never touch the real `~/.oka`); the
-  /// value is the io adapter's `MachineRegistry` (typed `Object?` here
-  /// so this file stays free of the `dart:io`-only oka import — the
-  /// conditional-import law).
+  /// Test seam: overrides the executor presence projection (the journal
+  /// wrote no row in a hermetic test). Never set from product.
   @visibleForTesting
-  Object? debugSupervisorRegistry;
+  WorldExecutor? debugExecutorOverride;
 
   // ---- arm state (G2) ----
 
@@ -427,7 +826,7 @@ final class WorldStateService extends ChangeNotifier {
   void selectRung(final String? rungId) {
     if (_selectedRungId == rungId) return;
     _selectedRungId = rungId;
-    notifyListeners();
+    _notifyIfChanged();
   }
 
   /// The declared primary generative rung (what a delegation without an
@@ -535,10 +934,273 @@ final class WorldStateService extends ChangeNotifier {
     }
   }
 
+  // ---- work items (ADR 0154 / ADR 0155: an item is a thread of beats) ----
+  //
+  // THIN by the module-reuse law (the palette verbs' precedent): every
+  // item read and write below rides the host's own in-process durable
+  // participation dispatcher (`DurableRealmTools.invoke` → the `task`
+  // tool), so the item's law — who may read, who may move which status,
+  // what a verdict closes — is the harness's, never a copy here. A
+  // refusal lands as the harness's envelope (`ok: false` + its bounce
+  // code); a transport surprise lands as a named outcome. Nothing throws
+  // into the UI, and a successful write re-reads the journal so every
+  // projection answers from the beats it just wrote.
+
+  /// The device human's authority — the ONE the item verbs ride. The
+  /// chat service owns the identity (the roster's stable human id); the
+  /// shell wires this seam exactly like the chat service's own G6 seams.
+  /// Null = no human is seated yet, and every item verb answers
+  /// `realm_not_ready` rather than writing as somebody else.
+  ProfileActorAuthority? Function()? humanAuthority;
+
+  /// The seated human's actor id, null until one is.
+  String? get humanActorId => humanAuthority?.call()?.actor;
+
+  /// `task show` — the EXACT record: the item, its links, its attempts
+  /// with their timelines, the conversation's tail and — for a queued
+  /// attempt — the named reason it is not running. The harness's own
+  /// visibility law applies: a `workspace` item of another project, or
+  /// an `actor` item addressed to others, answers `task_not_visible`.
+  Future<Map<String, Object?>> itemShow(final String itemId) =>
+      _itemVerb('show', {'taskId': itemId}, writes: false);
+
+  /// Every beat of the item's thread, oldest first, VERBATIM — the
+  /// cursor-fed projection the chat surface reads (the `show` envelope
+  /// carries only the last 24). An unreadable thread is an empty list.
+  Future<List<Map<String, Object?>>> itemBeats(final String threadId) async {
+    final store = _store;
+    if (store == null) return const <Map<String, Object?>>[];
+    try {
+      return await conversationProjectionFor(store).beatsOfThread(threadId);
+    } on Object {
+      return const <Map<String, Object?>>[];
+    }
+  }
+
+  /// `task say` — a CONTRIBUTION on the item's thread (any reader may
+  /// post). [addressedTo] names readers the item already addresses;
+  /// posting never widens who can read.
+  Future<Map<String, Object?>> itemSay(
+    final String itemId,
+    final String text, {
+    final List<String> addressedTo = const <String>[],
+  }) => _itemVerb('say', {
+    'taskId': itemId,
+    'text': text,
+    if (addressedTo.isNotEmpty) 'addressedTo': addressedTo,
+  });
+
+  /// `task status` — one status beat. The creator may set any word of
+  /// the kind's vocabulary; somebody addressed moves the work words only
+  /// (`item_status_acceptance_only` names the refusal). [successor] is
+  /// required by the `superseded` word.
+  Future<Map<String, Object?>> itemStatus(
+    final String itemId,
+    final String status, {
+    final String? reason,
+    final String? successor,
+  }) => _itemVerb('status', {
+    'taskId': itemId,
+    'status': status,
+    if (reason != null && reason.isNotEmpty) 'reason': reason,
+    if (successor != null && successor.isNotEmpty) 'successor': successor,
+  });
+
+  /// `task verdict` — a review verdict (the acceptance word lands here,
+  /// never by the executor's own status).
+  Future<Map<String, Object?>> itemVerdict(
+    final String itemId,
+    final bool accepted, {
+    final String? note,
+  }) => _itemVerb('verdict', {
+    'taskId': itemId,
+    'verdict': accepted ? 'accept' : 'reject',
+    if (note != null && note.isNotEmpty) 'note': note,
+  });
+
+  /// `task create` — an idea, a goal or a task with its thread in one
+  /// transaction. ALWAYS `runnable: false`: this in-process path binds
+  /// no palette, so a runnable create would be refused; an item that
+  /// must run is delegated from a seat that holds the palette.
+  Future<Map<String, Object?>> itemCreate({
+    required final String kind,
+    required final String task,
+    final String? title,
+    final String? parentId,
+    final String? definitionOfDone,
+    final List<String> cites = const <String>[],
+  }) => _itemVerb('create', {
+    'kind': kind,
+    'task': task,
+    if (title != null && title.isNotEmpty) 'title': title,
+    if (parentId != null && parentId.isNotEmpty) 'parentId': parentId,
+    if (definitionOfDone != null && definitionOfDone.isNotEmpty)
+      'definitionOfDone': definitionOfDone,
+    if (cites.isNotEmpty) 'cites': cites,
+    'runnable': false,
+  });
+
+  /// `task cancel` — the creator withdraws the work: every attempt still
+  /// in flight is cancelled and, once nothing runs, the item closes.
+  Future<Map<String, Object?>> itemCancel(final String itemId) =>
+      _itemVerb('cancel', {'taskId': itemId});
+
+  /// `task compose` — a summary beat on [itemId] that `summarizes` its
+  /// [children]'s beats (the sources stay where they are).
+  Future<Map<String, Object?>> itemCompose(
+    final String itemId,
+    final String text,
+    final List<String> children,
+  ) => _itemVerb('compose', {
+    'taskId': itemId,
+    'text': text,
+    'children': children,
+  });
+
+  /// `task guide` — the creator's STEERING of the executing cast (harness
+  /// ADR 0154 §3), creator-only: an addressee who posts here is refused
+  /// by name (`guidance_not_owner`) and should post a contribution.
+  Future<Map<String, Object?>> itemGuide(
+    final String itemId,
+    final String text, {
+    final String? requestId,
+  }) => _itemVerb('guide', {
+    'taskId': itemId,
+    'text': text,
+    if (requestId != null && requestId.isNotEmpty) 'requestId': requestId,
+  });
+
+  /// `task retry` — a NEW attempt on the item (the first run of a task
+  /// created without a cast, or a retry after a failure). Bounded like
+  /// any run: a frozen check and an exact cast, so it answers the
+  /// harness's named refusal when this in-process seat binds neither
+  /// (`delegation_verification_unbound`, `model_palette_unbound`) — the
+  /// surface renders it and points at a delegated run.
+  Future<Map<String, Object?>> itemRetry(
+    final String itemId, {
+    final List<String> addressees = const <String>[],
+    final String? note,
+  }) => _itemVerb('retry', {
+    'taskId': itemId,
+    if (addressees.isNotEmpty) 'addressees': addressees,
+    if (note != null && note.isNotEmpty) 'note': note,
+  });
+
+  /// `task resolve` — the owner's decision on an `unknown` attempt
+  /// (harness ADR 0156 §5): [confirm] settles the attempt as succeeded
+  /// (the effect happened), else it settles as failed and the item
+  /// retries as a new attempt.
+  Future<Map<String, Object?>> itemResolve(
+    final String itemId,
+    final String attemptId, {
+    required final bool confirm,
+    final String? note,
+  }) => _itemVerb('resolve', {
+    'taskId': itemId,
+    'attemptId': attemptId,
+    'decision': confirm ? 'confirm' : 'discard',
+    if (note != null && note.isNotEmpty) 'note': note,
+  });
+
+  /// `task link` — one typed link beat: [link] is a harness
+  /// `WorkLinkType` wire word (`cites`, `parent`, `dependsOn`;
+  /// `supersededBy` rides a status beat and is refused here by name).
+  Future<Map<String, Object?>> itemLink(
+    final String itemId, {
+    required final String link,
+    required final String to,
+    final String? note,
+  }) => _itemVerb('link', {
+    'taskId': itemId,
+    'link': link,
+    'to': to,
+    if (note != null && note.isNotEmpty) 'note': note,
+  });
+
+  Future<Map<String, Object?>> _itemVerb(
+    final String op,
+    final Map<String, Object?> args, {
+    final bool writes = true,
+  }) async {
+    final store = _store;
+    final seat = humanAuthority?.call();
+    if (store == null || seat == null) {
+      return const <String, Object?>{'ok': false, 'bounce': 'realm_not_ready'};
+    }
+    try {
+      final tools = DurableRealmTools(
+        store: store,
+        queue: DurableTaskQueue(store: store),
+        // The palette LA discovered (the harness's own parser, the
+        // device-global chain) — a `retry` admits its attempt against
+        // it exactly as a seat does. The verification policy stays
+        // UNBOUND: only a run without a declared oracle needs it, and
+        // such a run answers the harness's named
+        // `delegation_verification_unbound` — rendered, never hidden.
+        palette: _palette,
+      );
+      final envelope = await tools.invoke(seat, 'task', {'op': op, ...args});
+      if (envelope['ok'] == true && writes) await _refreshJournalNow();
+      return envelope;
+    } on Object catch (error) {
+      return <String, Object?>{
+        'ok': false,
+        'bounce': 'item_verb_failed',
+        'refusal': '$error',
+      };
+    }
+  }
+
   // ---- journal projections (tasks, telemetry) ----
 
   List<WorldTaskRow> _tasks = const [];
   Map<String, ActorTelemetry> _telemetryByActor = const {};
+
+  List<WorkItemRow> _workItems = const [];
+
+  /// The work items of the WHOLE journal of this device (ADR 0154/0155),
+  /// oldest first — never filtered by visibility (the boards' law: LA
+  /// shows the realm it holds; the item's own read refuses what the human
+  /// may not open, by name, and the surface renders that refusal).
+  List<WorkItemRow> get workItems => debugWorkItemsOverride ?? _workItems;
+
+  /// Test seam: overrides the journal item projection (widget tests bind
+  /// no journal rows). Never set from product.
+  @visibleForTesting
+  List<WorkItemRow>? debugWorkItemsOverride;
+
+  /// Open items, newest first (a backlog reads most recent first).
+  List<WorkItemRow> get openWorkItems => <WorkItemRow>[
+    for (final item in workItems)
+      if (item.isOpen) item,
+  ].reversed.toList();
+
+  /// ADR 0156 §6 — queue health for the status edge and the Work screen.
+  WorldQueueHealth get queueHealth {
+    var queued = 0;
+    var running = 0;
+    for (final task in tasks) {
+      if (task.terminal) continue;
+      if (task.state == 'queued') {
+        queued += 1;
+      } else {
+        running += 1;
+      }
+    }
+    final human = humanActorId;
+    var waitingOnYou = 0;
+    if (human != null) {
+      for (final item in workItems) {
+        if (item.isOpen && item.addressees.contains(human)) waitingOnYou += 1;
+      }
+    }
+    return WorldQueueHealth(
+      running: running,
+      queued: queued,
+      waitingOnYou: waitingOnYou,
+      executorLive: executor.live,
+    );
+  }
 
   /// Test seam: overrides the journal task projection (widget tests bind
   /// no journal rows). Never set from product.
@@ -595,17 +1257,85 @@ final class WorldStateService extends ChangeNotifier {
 
   // ---- polling ----
 
-  /// Starts the ambient poll (the shell calls this once; the edge and
-  /// the inbox render whatever the last pass assembled).
-  void startPolling({final Duration period = const Duration(seconds: 5)}) {
+  /// The ONE long safety refresh for the lanes with NO notification
+  /// stream (the doctor's daemon facts and the journal's executor
+  /// presence). The journal/task/telemetry lanes refresh on append via
+  /// [_journalWatch] on the shared `watchLogGrowth` stream — a short
+  /// periodic poll is a bad pattern here and is deliberately absent.
+  /// The shell calls [refresh] explicitly once at start; this timer only
+  /// catches a hand-edited, silent daemon record.
+  void startPolling() {
     _poll?.cancel();
-    unawaited(refresh());
-    _poll = Timer.periodic(period, (_) => unawaited(refresh()));
+    _poll = Timer.periodic(kAgentsHealthSafetyRefresh, (_) {
+      unawaited(refresh());
+    });
   }
 
   void stopPolling() {
     _poll?.cancel();
     _poll = null;
+  }
+
+  /// The dirty-flag guard: a notify only when a projected fact moved.
+  /// Widgets below the edge rebuild on every notification, so a burst of
+  /// identical journal hints (or a health pass that changed nothing)
+  /// must not mint a new frame. The signature is a SERIALIZED projection
+  /// of every fact chrome reads; functions (permission answers) and
+  /// widget-affect-free object identities are deliberately excluded.
+  String _lastProjectionSignature = '';
+
+  String _projectionSignature() => jsonEncode(<Object?>[
+    _daemonLive,
+    _daemonPid,
+    _daemonStartedAt,
+    _daemonBinaryStale,
+    _daemonExePath,
+    _daemonExePresent,
+    _worldHome,
+    _harnessRoot,
+    _executor.live,
+    _executor.pid,
+    _executor.schedulerId,
+    _executor.reason,
+    _armState.name,
+    _armError,
+    _armFindings,
+    _lastArmReport,
+    _palette?.primaryGenerative?.id,
+    _paletteConfigPath,
+    _paletteAbsence,
+    _ladder,
+    [for (final rung in _rungs) '${rung.id}:${rung.healthStatus}'],
+    _selectedRungId,
+    [for (final task in tasks) '${task.taskId}:${task.state}:${task.summary}'],
+    [
+      for (final item in workItems)
+        '${item.itemId}:${item.status}:${item.latestState}',
+    ],
+    [
+      for (final entry in telemetryByActor.entries)
+        '${entry.key}:${entry.value.rounds}:${entry.value.stalled}',
+    ],
+    [
+      for (final permission in permissions)
+        '${permission.sessionId}:${permission.title}',
+    ],
+    [for (final verdict in verdicts) '${verdict.id}:${verdict.state}'],
+    _agentsMode.wireName,
+    _pendingConsent == null,
+    _agentsWaitReason,
+    _agentsUnsupported,
+  ]);
+
+  bool _disposed = false;
+
+  void _notifyIfChanged() {
+    // A prefs load or a journal watch hint can land after teardown.
+    if (_disposed) return;
+    final signature = _projectionSignature();
+    if (signature == _lastProjectionSignature) return;
+    _lastProjectionSignature = signature;
+    notifyListeners();
   }
 
   /// One read pass. Never throws: every lane degrades to its named
@@ -625,7 +1355,7 @@ final class WorldStateService extends ChangeNotifier {
     } finally {
       _refreshing = false;
     }
-    notifyListeners();
+    _notifyIfChanged();
   }
 
   // ---- daemon ----
@@ -673,29 +1403,28 @@ final class WorldStateService extends ChangeNotifier {
       final root = artifacts['root'];
       _harnessRoot = root is String && root.isNotEmpty ? root : null;
     }
-    // The scheduler's truth is its oka supervisor registry record + the
-    // recorded pid's liveness (no pointer file exists for it) — read
-    // through the conditional-import facade, so this stays web-safe.
-    final scheduler = readSupervisedScheduler(
-      workspace: workspace,
-      debugRegistry: debugSupervisorRegistry,
-    );
-    _schedulerLive = scheduler['live'] == true;
-    _schedulerPid = scheduler['pid'] as int?;
   }
 
-  /// G2 + G1 — the one-click arm: converges the machine's WHOLE world
-  /// through the supervised adapter (oka_supervisor SDK) in ONE pass —
-  /// the daemon (readiness gate = the owner pointer's live pid) AND the
-  /// realm scheduler (readiness gate = the leased record's pid alive
-  /// across a bounded settle window), so a delegated `task op:create`
-  /// has a claimant pump from a cold machine. Honest receipts:
-  /// `alreadyRunning` is success, findings render, and a missing
-  /// artifact refuses BY NAME naming the component — the daemon's AOT
-  /// exe (`daemon_artifact_absent`), the harness root
-  /// (`harness_root_unresolved`) or the script-only scheduler
-  /// entrypoint (`scheduler_entrypoint_absent`) — never a spinner
-  /// without an end and never a half-armed world.
+  /// Test seam: replaces the supervised converge the arm performs (a
+  /// test never spawns a daemon nor touches the real oka registry); the
+  /// value is the report the arm renders. Never set from product.
+  @visibleForTesting
+  Future<Map<String, Object?>> Function({
+    required String daemonExecutablePath,
+    String? workspaceHint,
+    String? daemonLogPath,
+  })?
+  debugStartWorld;
+
+  /// G2 — the one-click arm: converges the machine's world through the
+  /// supervised adapter (oka_supervisor SDK) in ONE pass — the resident
+  /// DAEMON only (readiness gate = the owner pointer's live pid). Since
+  /// harness ADR 0156 the daemon itself starts the executor when queued
+  /// work may run (resolving it from its own executable under the
+  /// harness checkout), so the arm asks for no scheduler entrypoint, no
+  /// Dart runtime and no harness root. Honest receipts: `alreadyRunning`
+  /// is success, findings render, and a missing AOT artifact refuses BY
+  /// NAME (`daemon_artifact_absent`) — never a spinner without an end.
   Future<Map<String, Object?>> armWorld() async {
     if (_armState == WorldArmState.arming) return _lastArmReport ?? const {};
     final exe = _daemonExePath;
@@ -706,7 +1435,7 @@ final class WorldStateService extends ChangeNotifier {
       _armState = WorldArmState.error;
       _armError = 'daemon_artifact_absent';
       _armFindings = const [finding];
-      notifyListeners();
+      _notifyIfChanged();
       return {
         'ok': false,
         'bounce': 'daemon_artifact_absent',
@@ -714,56 +1443,30 @@ final class WorldStateService extends ChangeNotifier {
         'components': supervisedWorldComponentIds,
       };
     }
-    final root = _harnessRoot;
-    if (root == null || root.isEmpty) {
-      const finding =
-          'harness_root_unresolved: the doctor resolved no harness '
-          'checkout root (artifacts.root) — the realm scheduler '
-          'entrypoint cannot be located. Set ECSAID_ROOT for the '
-          'app environment.';
-      _armState = WorldArmState.error;
-      _armError = 'harness_root_unresolved';
-      _armFindings = const [finding];
-      notifyListeners();
-      return {
-        'ok': false,
-        'bounce': 'harness_root_unresolved',
-        'component': ecsaiSchedulerComponentId,
-        'components': supervisedWorldComponentIds,
-      };
-    }
-    final schedulerScript = schedulerEntrypointPath(root);
-    if (!File(schedulerScript).existsSync()) {
-      final finding =
-          'scheduler_entrypoint_absent: $schedulerScript does not exist '
-          '— the harness checkout is incomplete or artifacts.root is '
-          'stale (the scheduler is script-only; there is no AOT '
-          'artifact to fall back to).';
-      _armState = WorldArmState.error;
-      _armError = 'scheduler_entrypoint_absent';
-      _armFindings = [finding];
-      notifyListeners();
-      return {
-        'ok': false,
-        'bounce': 'scheduler_entrypoint_absent',
-        'component': ecsaiSchedulerComponentId,
-        'components': supervisedWorldComponentIds,
-      };
-    }
     _armState = WorldArmState.arming;
     _armError = null;
     _armFindings = const [];
-    notifyListeners();
+    _notifyIfChanged();
     try {
       final home = worldHome ?? _resolveWorldHome();
-      final report = await startSupervisedWorld(
-        daemonExecutablePath: exe,
-        harnessRoot: root,
-        workspaceHint: home,
-        daemonLogPath: '$home/daemon-app.log',
-        schedulerLogPath: '$home/scheduler-app.log',
-      );
+      final debugStart = debugStartWorld;
+      final report = debugStart != null
+          ? await debugStart(
+              daemonExecutablePath: exe,
+              workspaceHint: home,
+              daemonLogPath: '$home/daemon-app.log',
+            )
+          : await startSupervisedWorld(
+              daemonExecutablePath: exe,
+              workspaceHint: home,
+              daemonLogPath: '$home/daemon-app.log',
+            );
       _lastArmReport = report;
+      // The web stub's named `unsupported` answer surfaces as "Agents
+      // are unavailable here" — never a silent no-op. A successful
+      // converge clears the last reason the work was waiting on.
+      _agentsUnsupported = report['unsupported'] == true;
+      if (report['ok'] == true) _agentsWaitReason = null;
       _armState = report['ok'] == true
           ? WorldArmState.idle
           : WorldArmState.error;
@@ -780,14 +1483,15 @@ final class WorldStateService extends ChangeNotifier {
       _armState = WorldArmState.error;
       _armError = '$error';
       _armFindings = const [];
-      notifyListeners();
+      _notifyIfChanged();
       return {'ok': false, 'bounce': '$error'};
     }
   }
 
-  /// Stops the machine's WHOLE world through the same supervised
-  /// ladder, in the declared order: the scheduler first (stop stops
-  /// spawning), the daemon second.
+  /// Stops the machine's world through the same supervised ladder: the
+  /// daemon (record-driven, with the pointer-pid SIGTERM fallback). The
+  /// executor is the daemon's own (ADR 0156) and is left to leave by
+  /// itself when its work is done.
   Future<Map<String, Object?>> stopWorld() async {
     try {
       final report = await stopSupervisedWorld(
@@ -821,7 +1525,11 @@ final class WorldStateService extends ChangeNotifier {
     _attachJournalWatch(store);
     try {
       final tasks = await store.scan('durable_tasks');
-      _tasks = _projectTasks(tasks);
+      // The terminal record lives in its own collection (the queue's ONE
+      // terminal writer, `durable_task_results`); the task row carries
+      // only the state word and the settle stamp.
+      final results = await store.scan('durable_task_results');
+      _tasks = _projectTasks(tasks, results);
     } on Object {
       // An unreadable journal keeps the previous task projection.
     }
@@ -831,6 +1539,206 @@ final class WorldStateService extends ChangeNotifier {
     } on Object {
       // Same quiet degradation.
     }
+    await _refreshWorkItems(store);
+  }
+
+  /// ADR 0154/0155/0156 — the work items and the executor's presence,
+  /// each lane degrading to its previous projection when unreadable.
+  /// The item rows are the harness's own fold, read verbatim; the one
+  /// read LA adds is an UNTITLED item's body first line (its thread's
+  /// first beat) — a display affordance, memoized because that beat is
+  /// immutable.
+  Future<void> _refreshWorkItems(final RealmControlStore store) async {
+    try {
+      // ONE READ (LA ADR 0040 §3): the rows are the harness's own `task
+      // list` — the same call every seat makes, as the device human — so
+      // the screen shows exactly what an actor sees: items AND the
+      // pre-item rows the list adopts, in the list's own order (open
+      // first, addressed to the caller first). With no seated human (a
+      // hermetic shell) or a refused list, the item rows are read off the
+      // journal directly and the list's adoption is not available.
+      final listed = humanAuthority == null
+          ? null
+          : await _itemVerb('list', const <String, Object?>{}, writes: false);
+      final rows = listed?['tasks'];
+      var projected = const <WorkItemRow>[];
+      var listedOk = false;
+      if (listed?['ok'] == true && rows is List) {
+        projected = await _listedWorkItems(rows, store);
+        listedOk = true;
+      }
+      if (!listedOk) {
+        final items = await store.scan(WorkItems.items);
+        for (final row in items.values) {
+          final itemId = row['itemId'];
+          final threadId = row['threadId'];
+          if (itemId is! String ||
+              threadId is! String ||
+              row['title'] is String ||
+              _firstLineByItem.containsKey(itemId)) {
+            continue;
+          }
+          final body = await store.read('thread_beats', '$threadId#1');
+          final text = body?['text'];
+          _firstLineByItem[itemId] = text is String ? _firstLine(text) : null;
+        }
+        projected = _projectWorkItems(items);
+      }
+      _workItems = projected;
+    } on Object {
+      // An unreadable collection keeps the previous item projection.
+    }
+    try {
+      _executor = WorldExecutor.fromRow(await readExecutorPresence(store));
+    } on Object {
+      // Same quiet degradation: the previous presence answer stands.
+    }
+  }
+
+  /// The harness list's rows as display rows, in the list's order. An
+  /// untitled item's body first line is read from its thread's first
+  /// beat (memoized: that beat is immutable).
+  Future<List<WorkItemRow>> _listedWorkItems(
+    final List<Object?> rows,
+    final RealmControlStore store,
+  ) async {
+    final out = <WorkItemRow>[];
+    for (final raw in rows) {
+      if (raw is! Map) continue;
+      final row = Map<String, Object?>.from(raw);
+      final isItem = row['status'] is String && row['kind'] != null;
+      final id = '${row['itemId'] ?? row['taskId'] ?? ''}';
+      if (id.isEmpty) continue;
+      String? firstLine;
+      final threadId = row['threadId'] as String?;
+      if (isItem && row['title'] is! String && threadId != null) {
+        firstLine = _firstLineByItem[id];
+        if (firstLine == null && !_firstLineByItem.containsKey(id)) {
+          final body = await store.read('thread_beats', '$threadId#1');
+          final text = body?['text'];
+          firstLine = text is String ? _firstLine(text) : null;
+          _firstLineByItem[id] = firstLine;
+        }
+      }
+      final state = row['state'] as String?;
+      final acceptanceKind = row['acceptance'] as String?;
+      final legacy = !isItem;
+      out.add(
+        WorkItemRow(
+          itemId: id,
+          threadId: threadId ?? '',
+          kind: '${row['kind'] ?? 'task'}',
+          status: isItem
+              ? row['status']! as String
+              : switch (state) {
+                  'queued' => 'open',
+                  'succeeded' => 'verified',
+                  _ => 'failed',
+                },
+          title: row['title'] as String?,
+          firstLine: firstLine,
+          statusReason:
+              (isItem ? row['statusReason'] : row['reason']) as String?,
+          actorId: '${row['actorId'] ?? ''}',
+          projectId: row['projectId'] as String?,
+          visibility: row['visibility'] as String?,
+          addressees: _namesOf(row['addressees']),
+          cites: const <String>[],
+          dependsOn: const <String>[],
+          acceptance: acceptanceKind == null
+              ? const <String, Object?>{}
+              : Map<String, Object?>.unmodifiable(<String, Object?>{
+                  'kind': acceptanceKind,
+                }),
+          acceptanceState: '${row['acceptanceState'] ?? 'unverified'}',
+          definitionOfDone: row['definitionOfDone'] as String?,
+          wish: false,
+          attempts: const <String>[],
+          createdAt: row['admittedAt'] as String?,
+          updatedAt: row['updatedAt'] as String?,
+          attemptCount: row['attempts'] is int
+              ? row['attempts']! as int
+              : (legacy ? 1 : 0),
+          latestState: state,
+          legacy: legacy,
+        ),
+      );
+    }
+    return List.unmodifiable(out);
+  }
+
+  /// The body's first line of each UNTITLED item, by item id.
+  final Map<String, String?> _firstLineByItem = <String, String?>{};
+
+  static String _firstLine(final String text) {
+    final cut = text.indexOf('\n');
+    return cut < 0 ? text : text.substring(0, cut);
+  }
+
+  static List<String> _namesOf(final Object? raw) => raw is List
+      ? List.unmodifiable(<String>[for (final name in raw) '$name'])
+      : const <String>[];
+
+  /// Oldest first (a backlog reads in the order it was written); the id
+  /// breaks a tie so the order is stable across passes.
+  List<WorkItemRow> _projectWorkItems(
+    final Map<String, Map<String, Object?>> rows,
+  ) {
+    final projected =
+        <WorkItemRow>[
+          for (final row in rows.values) ...[?_workItemRow(row)],
+        ]..sort(
+          (a, b) => (a.createdAt ?? '').compareTo(b.createdAt ?? '') != 0
+              ? (a.createdAt ?? '').compareTo(b.createdAt ?? '')
+              : a.itemId.compareTo(b.itemId),
+        );
+    return List.unmodifiable(projected);
+  }
+
+  WorkItemRow? _workItemRow(final Map<String, Object?> row) {
+    final itemId = row['itemId'];
+    final threadId = row['threadId'];
+    final kind = row['kind'];
+    if (itemId is! String || threadId is! String || kind is! String) {
+      return null;
+    }
+    final acceptance = row['acceptance'];
+    return WorkItemRow(
+      itemId: itemId,
+      threadId: threadId,
+      kind: kind,
+      status: '${row['status'] ?? ''}',
+      title: row['title'] as String?,
+      firstLine: _firstLineByItem[itemId],
+      statusReason: row['statusReason'] as String?,
+      statusBy: row['statusBy'] as String?,
+      statusAt: row['statusAt'] as String?,
+      statusSuccessor: row['statusSuccessor'] as String?,
+      statusBlockedOn: _namesOf(row['statusBlockedOn']),
+      verdictBy: row['verdictBy'] as String?,
+      verdictNote: row['verdictNote'] as String?,
+      owner: row['owner'] as String?,
+      actorId: '${row['actorId'] ?? ''}',
+      projectId: row['projectId'] as String?,
+      visibility: row['visibility'] as String?,
+      addressees: _namesOf(row['addressees']),
+      parentId: row['parentId'] as String?,
+      cites: _namesOf(row['cites']),
+      dependsOn: _namesOf(row['dependsOn']),
+      supersededBy: row['supersededBy'] as String?,
+      acceptance: acceptance is Map
+          ? Map.unmodifiable(<String, Object?>{
+              for (final entry in acceptance.entries)
+                '${entry.key}': entry.value,
+            })
+          : const <String, Object?>{},
+      acceptanceState: '${row['acceptanceState'] ?? 'unverified'}',
+      definitionOfDone: row['definitionOfDone'] as String?,
+      wish: row['wish'] == true,
+      attempts: _namesOf(row['attempts']),
+      createdAt: row['createdAt'] as String?,
+      updatedAt: row['updatedAt'] as String?,
+    );
   }
 
   /// The journal's watch subscription (ADR 0039 follow-up): an append
@@ -841,9 +1749,7 @@ final class WorldStateService extends ChangeNotifier {
   void _attachJournalWatch(final RealmControlStore store) {
     if (_journalWatch != null) return;
     Timer? debounce;
-    _journalWatch = store
-        .watch(pollInterval: const Duration(milliseconds: 500))
-        .listen((_) {
+    _journalWatch = store.watch().listen((_) {
       debounce?.cancel();
       debounce = Timer(const Duration(milliseconds: 250), () {
         unawaited(_refreshJournalNow());
@@ -868,14 +1774,17 @@ final class WorldStateService extends ChangeNotifier {
     } finally {
       _journalRefreshing = false;
     }
-    notifyListeners();
+    _notifyIfChanged();
   }
 
   static List<WorldTaskRow> _projectTasks(
     final Map<String, Map<String, Object?>> rows,
+    final Map<String, Map<String, Object?>> results,
   ) {
     final projected = <WorldTaskRow>[
-      for (final entry in rows.entries) ...[?_taskRow(entry.key, entry.value)],
+      for (final entry in rows.entries) ...[
+        ?_taskRow(entry.key, entry.value, results),
+      ],
     ];
     // Running first (the inbox's top section), then most recent.
     projected.sort((a, b) {
@@ -888,6 +1797,7 @@ final class WorldStateService extends ChangeNotifier {
   static WorldTaskRow? _taskRow(
     final String key,
     final Map<String, Object?> row,
+    final Map<String, Map<String, Object?>> results,
   ) {
     final state = '${row['state'] ?? ''}';
     if (state.isEmpty) return null;
@@ -900,10 +1810,18 @@ final class WorldStateService extends ChangeNotifier {
     final payload = row['payload'] is Map
         ? Map<String, Object?>.from(row['payload']! as Map)
         : const <String, Object?>{};
-    final terminal = row['terminal'];
-    final terminalMap = terminal is Map
-        ? Map<String, Object?>.from(terminal)
-        : const <String, Object?>{};
+    // The terminal record: the harness's queue writes it to its OWN
+    // `durable_task_results` row, never onto the task row (reading only
+    // `row['terminal']` left every settled task without its reason). An
+    // INLINE `terminal` map — a shape fixtures and older readers carry —
+    // still wins when present.
+    final inline = row['terminal'];
+    final settled = results[id];
+    final terminalMap = inline is Map
+        ? Map<String, Object?>.from(inline)
+        : settled == null
+        ? const <String, Object?>{}
+        : Map<String, Object?>.from(settled);
     final isTerminal =
         terminalMap.isNotEmpty ||
         row['settledAt'] != null ||
@@ -1103,7 +2021,7 @@ final class WorldStateService extends ChangeNotifier {
       return 'palette_write_failed: $error';
     }
     _refreshPalette();
-    notifyListeners();
+    _notifyIfChanged();
     return null;
   }
 
@@ -1195,6 +2113,7 @@ final class WorldStateService extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
     stopPolling();
     unawaited(_journalWatch?.cancel());
     _journalWatch = null;

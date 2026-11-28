@@ -40,6 +40,12 @@ final class _CapturingBrain implements ActorBrain {
   }
 
   @override
+  Stream<String>? streamGenerate({
+    required String system,
+    required List<BrainTurn> turns,
+  }) => null;
+
+  @override
   String get label => 'capturing';
 
   @override
@@ -76,120 +82,113 @@ void main() {
   });
 
   group('the frozen head + the quantized window', () {
-    test(
-      'the head is byte-identical across dispatches by different '
-      'authors, and the transcript is a prefix-extension between '
-      'quantum slides',
-      () async {
-        final temp = await Directory.systemTemp.createTemp('la_ctxplan_');
-        addTearDown(() => temp.delete(recursive: true));
-        final world = (await RealmWorld.open(rootOverride: temp.path))!;
-        final brain = _CapturingBrain();
-        final roster = ActorRoster(replicaId: 'tester');
-        final host = RealmBotHost(
-          world: world,
-          humanActorId: 'human-1',
-          resolveOpenRouterApiKey: () => null,
-          debugBrainOverride: (_) => brain,
-        );
-        addTearDown(host.stopAll);
-        const bot = ActorProfile(
-          actorId: 'bot-ctx',
-          displayName: 'Ctx Bot',
-          brainRef: 'cast:test-rung',
-        );
-        roster.upsert(bot);
-        host.syncBots(roster.all);
+    test('the head is byte-identical across dispatches by different '
+        'authors, and the transcript is a prefix-extension between '
+        'quantum slides', () async {
+      final temp = await Directory.systemTemp.createTemp('la_ctxplan_');
+      addTearDown(() => temp.delete(recursive: true));
+      final world = (await RealmWorld.open(rootOverride: temp.path))!;
+      final brain = _CapturingBrain();
+      final roster = ActorRoster(replicaId: 'tester');
+      final host = RealmBotHost(
+        world: world,
+        humanActorId: 'human-1',
+        resolveOpenRouterApiKey: () => null,
+        debugBrainOverride: (_) => brain,
+      );
+      addTearDown(host.stopAll);
+      const bot = ActorProfile(
+        actorId: 'bot-ctx',
+        displayName: 'Ctx Bot',
+        brainRef: 'cast:test-rung',
+      );
+      roster.upsert(bot);
+      host.syncBots(roster.all);
 
-        final conversation = world.conversation();
-        final opened = await conversation.open(
-          actor: world.authorityFor('human-1'),
-          topic: 'the long room',
-          participants: ['bot-ctx'],
-          realmSealed: true,
-        );
-        final threadId = opened['threadId']! as String;
+      final conversation = world.conversation();
+      final opened = await conversation.open(
+        actor: world.authorityFor('human-1'),
+        topic: 'the long room',
+        participants: ['bot-ctx'],
+        realmSealed: true,
+      );
+      final threadId = opened['threadId']! as String;
 
-        // Build history: 40 beats alternating between two humans so no
-        // echo/chain guard interferes, then address the bot.
-        final alice = world.authorityFor('human-1');
-        final bob = world.authorityFor('bob');
-        for (var i = 1; i <= 40; i++) {
-          await conversation.say(
-            actor: i.isEven ? bob : alice,
-            threadId: threadId,
-            text: 'history line $i',
-          );
-        }
+      // Build history: 40 beats alternating between two humans so no
+      // echo/chain guard interferes, then address the bot.
+      final alice = world.authorityFor('human-1');
+      final bob = world.authorityFor('bob');
+      for (var i = 1; i <= 40; i++) {
         await conversation.say(
-          actor: alice,
+          actor: i.isEven ? bob : alice,
           threadId: threadId,
-          text: 'bot-ctx — first question?',
-          addressedTo: ['bot-ctx'],
+          text: 'history line $i',
         );
-        await _waitFor(
-          () => brain.hasPending,
-          because: 'first generate parked',
-        );
-        brain.reply('first answer');
-        await _waitFor(
-          () => brain.systems.length == 1 && !brain.hasPending,
-          because: 'first reply done',
-        );
+      }
+      await conversation.say(
+        actor: alice,
+        threadId: threadId,
+        text: 'bot-ctx — first question?',
+        addressedTo: ['bot-ctx'],
+      );
+      await _waitFor(() => brain.hasPending, because: 'first generate parked');
+      brain.reply('first answer');
+      await _waitFor(
+        () => brain.systems.length == 1 && !brain.hasPending,
+        because: 'first reply done',
+      );
 
-        // A second dispatch by a DIFFERENT author: the head must not
-        // move by one byte (the old "Reply to <name>" interpolation
-        // cold-started the provider cache every turn).
-        await conversation.say(
-          actor: bob,
-          threadId: threadId,
-          text: 'bot-ctx — second question?',
-          addressedTo: ['bot-ctx'],
-        );
-        await _waitFor(
-          () => brain.systems.length == 2,
-          because: 'second generate parked',
-        );
-        expect(brain.systems[1], brain.systems[0]);
-        expect(brain.systems[0], isNot(contains('bob')));
-        expect(brain.systems[0], isNot(contains('human-1')));
-        brain.reply('second answer');
-        await _waitFor(() => !brain.hasPending, because: 'second done');
+      // A second dispatch by a DIFFERENT author: the head must not
+      // move by one byte (the old "Reply to <name>" interpolation
+      // cold-started the provider cache every turn).
+      await conversation.say(
+        actor: bob,
+        threadId: threadId,
+        text: 'bot-ctx — second question?',
+        addressedTo: ['bot-ctx'],
+      );
+      await _waitFor(
+        () => brain.systems.length == 2,
+        because: 'second generate parked',
+      );
+      expect(brain.systems[1], brain.systems[0]);
+      expect(brain.systems[0], isNot(contains('bob')));
+      expect(brain.systems[0], isNot(contains('human-1')));
+      brain.reply('second answer');
+      await _waitFor(() => !brain.hasPending, because: 'second done');
 
-        // The grounding tail carries the reply target instead: the
-        // FINAL turn names who is being answered.
-        expect(brain.turnsLog[1].last.content, startsWith('bob: '));
-        expect(brain.turnsLog[0].last.content, contains('first question?'));
+      // The grounding tail carries the reply target instead: the
+      // FINAL turn names who is being answered.
+      expect(brain.turnsLog[1].last.content, startsWith('bob: '));
+      expect(brain.turnsLog[0].last.content, contains('first question?'));
 
-        // The quantized window: with a tier-0 window of 24 (quantum
-        // 12), overflow rounds UP to a quantum multiple — at 42 beats
-        // the front sits at 24 (window = beats 25..42, 18 beats,
-        // regrowing toward 24 until the next slide at overflow > 24).
-        // One more beat does NOT slide it: the slide happens in
-        // quantum steps, so the transcript stays a strict
-        // prefix-extension between them (the cache law).
-        final startFirst = quantizedWindowStart(beatCount: 42, windowBeats: 24);
-        expect(startFirst, 24);
-        expect(
-          quantizedWindowStart(beatCount: 43, windowBeats: 24),
-          startFirst,
-          reason: 'no slide before the quantum boundary',
-        );
-        expect(
-          quantizedWindowStart(beatCount: 49, windowBeats: 24),
-          greaterThan(startFirst),
-          reason: 'overflow past the quantum slides the front',
-        );
-        // The captured transcript (minus the grounding turn) starts
-        // just after the quantized front.
-        final firstWindowTexts = [
-          for (final turn in brain.turnsLog[0].take(brain.turnsLog[0].length - 1))
+      // The quantized window: with a tier-0 window of 24 (quantum
+      // 12), overflow rounds UP to a quantum multiple — at 42 beats
+      // the front sits at 24 (window = beats 25..42, 18 beats,
+      // regrowing toward 24 until the next slide at overflow > 24).
+      // One more beat does NOT slide it: the slide happens in
+      // quantum steps, so the transcript stays a strict
+      // prefix-extension between them (the cache law).
+      final startFirst = quantizedWindowStart(beatCount: 42, windowBeats: 24);
+      expect(startFirst, 24);
+      expect(
+        quantizedWindowStart(beatCount: 43, windowBeats: 24),
+        startFirst,
+        reason: 'no slide before the quantum boundary',
+      );
+      expect(
+        quantizedWindowStart(beatCount: 49, windowBeats: 24),
+        greaterThan(startFirst),
+        reason: 'overflow past the quantum slides the front',
+      );
+      // The captured transcript (minus the grounding turn) starts
+      // just after the quantized front.
+      final firstWindowTexts = [
+        for (final turn in brain.turnsLog[0].take(brain.turnsLog[0].length - 1))
           turn.content,
-        ];
-        expect(firstWindowTexts.first, 'history line ${startFirst + 1}');
-      },
-      timeout: const Timeout(Duration(minutes: 4)),
-    );
+      ];
+      expect(firstWindowTexts.first, 'history line ${startFirst + 1}');
+    }, timeout: const Timeout(Duration(minutes: 4)));
   });
 
   group('the compression announcement', () {

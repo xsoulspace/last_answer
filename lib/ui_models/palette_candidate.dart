@@ -36,50 +36,63 @@ import 'package:xsoulspace_agentic_host/xsoulspace_agentic_host.dart'
 /// The parsed palette re-rendered into the host's OWN wire shape — the
 /// key vocabulary the harness parser reads (`parsePaletteConfig`) and
 /// serves (`paletteWire`): providers keyed by id with `transport`,
-/// `base_url`, `credential_env` and `models[{id, max_tokens,
-/// max_output_tokens, reasoning_effort, include_reasoning,
-/// capabilities}]`, plus `cast[{id, builtin, provider, model, role,
-/// lane, primary}]`. The candidate round-trips through EXACTLY these
-/// keys; nothing is invented.
-Map<String, Object?> paletteWireDocument(final PaletteConfig palette) =>
-    <String, Object?>{
-      'providers': <String, Object?>{
-        for (final provider in palette.providers.values)
-          provider.id: <String, Object?>{
-            'transport': provider.transport.wireName,
-            if (provider.baseUrl != null) 'base_url': provider.baseUrl,
-            if (provider.credentialEnv != null)
-              'credential_env': provider.credentialEnv,
-            'models': <Object?>[
-              for (final model in provider.models)
-                <String, Object?>{
-                  'id': model.id,
-                  if (model.maxTokens != null) 'max_tokens': model.maxTokens,
-                  if (model.maxOutputTokens != null)
-                    'max_output_tokens': model.maxOutputTokens,
-                  if (model.reasoningEffort != null)
-                    'reasoning_effort': model.reasoningEffort,
-                  if (model.includeReasoning != null)
-                    'include_reasoning': model.includeReasoning,
-                  if (model.capabilities.isNotEmpty)
-                    'capabilities': model.capabilities,
-                },
-            ],
-          },
+/// `base_url`, `credential_env`, plus the optional configurable-provider
+/// keys `display_name`, `headers`, `extra_body`, `discovery`, and
+/// `models[{id, model_id, display_name, max_tokens, max_output_tokens,
+/// reasoning_effort, include_reasoning, capabilities, variants, quirks}]`,
+/// plus `cast[{id, builtin, provider, model, role, lane, primary}]`. The
+/// candidate round-trips through EXACTLY these keys; nothing is invented.
+/// `transport` is the protocol field (closed enum, now including `local`,
+/// `openai_responses`, `anthropic` and `google`), not something inferred
+/// from a URL at write time.
+Map<String, Object?> paletteWireDocument(
+  final PaletteConfig palette,
+) => <String, Object?>{
+  'providers': <String, Object?>{
+    for (final provider in palette.providers.values)
+      provider.id: <String, Object?>{
+        'transport': provider.transport.wireName,
+        if (provider.baseUrl != null) 'base_url': provider.baseUrl,
+        if (provider.credentialEnv != null)
+          'credential_env': provider.credentialEnv,
+        if (provider.displayName != null) 'display_name': provider.displayName,
+        if (provider.headers.isNotEmpty) 'headers': provider.headers,
+        if (provider.extraBody.isNotEmpty) 'extra_body': provider.extraBody,
+        if (provider.discovery != null) 'discovery': provider.discovery,
+        'models': <Object?>[
+          for (final model in provider.models)
+            <String, Object?>{
+              'id': model.id,
+              if (model.modelId != null) 'model_id': model.modelId,
+              if (model.displayName != null) 'display_name': model.displayName,
+              if (model.maxTokens != null) 'max_tokens': model.maxTokens,
+              if (model.maxOutputTokens != null)
+                'max_output_tokens': model.maxOutputTokens,
+              if (model.reasoningEffort != null)
+                'reasoning_effort': model.reasoningEffort,
+              if (model.includeReasoning != null)
+                'include_reasoning': model.includeReasoning,
+              if (model.capabilities.isNotEmpty)
+                'capabilities': model.capabilities,
+              if (model.variants.isNotEmpty) 'variants': model.variants,
+              if (model.quirks.isNotEmpty) 'quirks': model.quirks,
+            },
+        ],
       },
-      'cast': <Object?>[
-        for (final entry in palette.cast)
-          <String, Object?>{
-            'id': entry.id,
-            if (entry.builtin) 'builtin': true,
-            if (entry.provider != null) 'provider': entry.provider,
-            if (entry.model != null) 'model': entry.model,
-            'role': entry.role,
-            if (entry.lane != null) 'lane': entry.lane,
-            if (entry.primary) 'primary': true,
-          },
-      ],
-    };
+  },
+  'cast': <Object?>[
+    for (final entry in palette.cast)
+      <String, Object?>{
+        'id': entry.id,
+        if (entry.builtin) 'builtin': true,
+        if (entry.provider != null) 'provider': entry.provider,
+        if (entry.model != null) 'model': entry.model,
+        'role': entry.role,
+        if (entry.lane != null) 'lane': entry.lane,
+        if (entry.primary) 'primary': true,
+      },
+  ],
+};
 
 /// The lane the candidate lands through — the realm chat service's
 /// participation-plane verbs in production
@@ -110,11 +123,9 @@ final class CandidateRefusal {
 /// law: the lenses render it, the tests drive it, and the dirty bar
 /// reads [dirty] / [receipt] / [applyOutcome].
 final class PaletteCandidateModel extends ChangeNotifier {
-  PaletteCandidateModel({
-    required final Map<String, Object?> live,
-    this._lane,
-  }) : _live = live,
-       _candidate = _deepCopy(live) {
+  PaletteCandidateModel({required final Map<String, Object?> live, this._lane})
+    : _live = live,
+      _candidate = _deepCopy(live) {
     debugLastCandidate = _deepCopy(_candidate);
   }
 
@@ -139,8 +150,7 @@ final class PaletteCandidateModel extends ChangeNotifier {
   bool get busy => _busy;
   bool get receiptOk => _receipt?['ok'] == true;
 
-  bool get dirty =>
-      paletteFingerprint(_candidate) != paletteFingerprint(_live);
+  bool get dirty => paletteFingerprint(_candidate) != paletteFingerprint(_live);
 
   // ---- read helpers over the wire shape ----
 
@@ -169,16 +179,14 @@ final class PaletteCandidateModel extends ChangeNotifier {
       if (entry is Map && entry['provider'] == providerId) '${entry['id']}',
   ];
 
-  List<String> castModelRefs(
-    final String providerId,
-    final String modelId,
-  ) => <String>[
-    for (final entry in cast)
-      if (entry is Map &&
-          entry['provider'] == providerId &&
-          entry['model'] == modelId)
-        '${entry['id']}',
-  ];
+  List<String> castModelRefs(final String providerId, final String modelId) =>
+      <String>[
+        for (final entry in cast)
+          if (entry is Map &&
+              entry['provider'] == providerId &&
+              entry['model'] == modelId)
+            '${entry['id']}',
+      ];
 
   List<Map<String, Object?>> modelsOf(final String providerId) {
     final raw = providers[providerId];
@@ -196,6 +204,10 @@ final class PaletteCandidateModel extends ChangeNotifier {
     required final String transport,
     final String? baseUrl,
     final String? credentialEnv,
+    final String? displayName,
+    final Map<String, Object?>? headers,
+    final Map<String, Object?>? extraBody,
+    final String? discovery,
   }) {
     if (id.isEmpty) return _refuse(const CandidateRefusal('emptyId'));
     if (providers.containsKey(id)) {
@@ -203,8 +215,16 @@ final class PaletteCandidateModel extends ChangeNotifier {
     }
     providers[id] = <String, Object?>{
       'transport': transport,
-      'base_url': ?_nonEmpty(baseUrl),
-      'credential_env': ?_nonEmpty(credentialEnv),
+      // A local provider owns no URL and no secret: the composition root
+      // binds it. Keeping both keys absent is the harness's local law.
+      if (transport != 'local') ...{
+        'base_url': ?_nonEmpty(baseUrl),
+        'credential_env': ?_nonEmpty(credentialEnv),
+      },
+      'display_name': ?_nonEmpty(displayName),
+      if (headers != null && headers.isNotEmpty) 'headers': headers,
+      if (extraBody != null && extraBody.isNotEmpty) 'extra_body': extraBody,
+      'discovery': ?_nonEmpty(discovery),
       'models': <Object?>[],
     };
     return _land();
@@ -216,6 +236,10 @@ final class PaletteCandidateModel extends ChangeNotifier {
     required final String transport,
     final String? baseUrl,
     final String? credentialEnv,
+    final String? displayName,
+    final Map<String, Object?>? headers,
+    final Map<String, Object?>? extraBody,
+    final String? discovery,
   }) {
     final refs = castRefs(oldId);
     if (id != oldId && refs.isNotEmpty) {
@@ -230,18 +254,32 @@ final class PaletteCandidateModel extends ChangeNotifier {
     final raw = providers[oldId];
     final map = Map<String, Object?>.from(raw is Map ? raw : const {});
     map['transport'] = transport;
-    final url = _nonEmpty(baseUrl);
+    // Switching to `local` drops the remote-only facts instead of
+    // leaving a URL/secret the composition root would never read.
+    final remote = transport != 'local';
+    final url = remote ? _nonEmpty(baseUrl) : null;
     if (url == null) {
       map.remove('base_url');
     } else {
       map['base_url'] = url;
     }
-    final env = _nonEmpty(credentialEnv);
+    final env = remote ? _nonEmpty(credentialEnv) : null;
     if (env == null) {
       map.remove('credential_env');
     } else {
       map['credential_env'] = env;
     }
+    // These extended fields are optional and have no form row of their
+    // own: a null here means "leave the declaration alone", not "erase".
+    // The JSON door is the explicit way to remove one.
+    final name = _nonEmpty(displayName);
+    if (name != null) map['display_name'] = name;
+    if (headers != null && headers.isNotEmpty) map['headers'] = headers;
+    if (extraBody != null && extraBody.isNotEmpty) {
+      map['extra_body'] = extraBody;
+    }
+    final disc = _nonEmpty(discovery);
+    if (disc != null) map['discovery'] = disc;
     if (id != oldId) providers.remove(oldId);
     providers[id] = map;
     return _land();
@@ -265,7 +303,8 @@ final class PaletteCandidateModel extends ChangeNotifier {
   /// mode: one upsert verb, one field set, no parallel form lane.
   bool editModel({
     required final String providerId,
-    required final String id, final String? oldId,
+    required final String id,
+    final String? oldId,
     final int? maxTokens,
     final int? maxOutputTokens,
     final String? reasoningEffort,
@@ -312,12 +351,82 @@ final class PaletteCandidateModel extends ChangeNotifier {
     final fields = <String, Object?>{
       'id': id,
       for (final entry in settings.entries)
-        if (!entry.key.startsWith('capabilities.'))
-          entry.key:
-              entry.value,
+        if (!entry.key.startsWith('capabilities.')) entry.key: entry.value,
       if (caps.isNotEmpty) 'capabilities': caps,
     };
     return _upsertModel(providerId, id, oldId, fields);
+  }
+
+  /// The provider form's JSON lane: replace ONE provider declaration
+  /// verbatim. This is what makes a new OpenAI-compatible (or Anthropic /
+  /// Responses / Gemini / local) provider a DATA edit — headers, extra
+  /// body, discovery and the model list all round-trip without code.
+  bool replaceProviderFromJson({
+    required final String id,
+    required final String text,
+    final String? oldId,
+  }) {
+    Object? decoded;
+    try {
+      decoded = jsonDecode(text);
+    } on FormatException catch (error) {
+      return _refuse(CandidateRefusal('jsonInvalid', detail: error.message));
+    }
+    if (decoded is! Map) {
+      return _refuse(
+        const CandidateRefusal(
+          'jsonInvalid',
+          detail: 'the provider must be an object',
+        ),
+      );
+    }
+    final fields = decoded.cast<String, Object?>();
+    final providerId = '${fields['id'] ?? id}'.trim();
+    if (providerId.isEmpty) return _refuse(const CandidateRefusal('emptyId'));
+    if (providerId != oldId && providers.containsKey(providerId)) {
+      return _refuse(CandidateRefusal('duplicateProvider', refs: [providerId]));
+    }
+    if (oldId != null && castRefs(oldId).isNotEmpty) {
+      return _refuse(const CandidateRefusal('idImmutable'));
+    }
+    if (oldId != null && oldId != providerId) providers.remove(oldId);
+    providers[providerId] = <String, Object?>{...fields, 'id': providerId};
+    return _land();
+  }
+
+  /// The model form's JSON lane: replace ONE model declaration with a
+  /// VERBATIM decoded object. The dynamic editor and the raw view are two
+  /// doors onto the same candidate row; nested maps (`capabilities`) and
+  /// unknown keys survive exactly as typed (the harness parser tolerates
+  /// them). A decode failure or a non-object root is a named refusal and
+  /// the candidate keeps its last valid shape.
+  bool replaceModelFromJson({
+    required final String providerId,
+    required final String id,
+    required final String text,
+    final String? oldId,
+  }) {
+    Object? decoded;
+    try {
+      decoded = jsonDecode(text);
+    } on FormatException catch (error) {
+      return _refuse(CandidateRefusal('jsonInvalid', detail: error.message));
+    }
+    if (decoded is! Map) {
+      return _refuse(
+        const CandidateRefusal(
+          'jsonInvalid',
+          detail: 'the model must be an object',
+        ),
+      );
+    }
+    final fields = decoded.cast<String, Object?>();
+    final modelId = '${fields['id'] ?? id}'.trim();
+    if (modelId.isEmpty) return _refuse(const CandidateRefusal('emptyId'));
+    return _upsertModel(providerId, modelId, oldId, <String, Object?>{
+      ...fields,
+      'id': modelId,
+    });
   }
 
   /// The ONE upsert: add mode (null [oldId]) appends, edit mode

@@ -18,7 +18,6 @@ import 'package:lastanswer/data_journal/journal_contracts.dart'
     show ActorTelemetry;
 import 'package:lastanswer/ecs_world/world.dart';
 import 'package:lastanswer/ecs_world/world_components.dart';
-import 'package:xsoulspace_agentic_host/xsoulspace_agentic_host.dart';
 import 'package:xsoulspace_agentic_harness/xsoulspace_agentic_harness.dart';
 
 /// The journal collections LaWorld folds. Anything else in the journal
@@ -57,12 +56,16 @@ final class LaWorldFeed {
   int coldFolds = 0;
   int batches = 0;
 
-  /// Cold start (full scans + cursor at the journal end), then rides
-  /// the store's watch. Idempotent-ish: a second start is a no-op
-  /// while running.
-  Future<void> start({
-    Duration pollInterval = const Duration(milliseconds: 400),
-  }) async {
+  /// Cold start (full scans + cursor at the journal end), then rides the
+  /// store's watch. Idempotent-ish: a second start is a no-op while
+  /// running.
+  ///
+  /// The watch is a SHARED broadcast stream (one per journal file in the
+  /// harness `watchLogGrowth`): the world feed, chat service, bot host
+  /// and world state all fan out from one source. [pollInterval] is only
+  /// the named safety fallback's period for platforms where the
+  /// directory watch is unavailable — long by default, not a UI cadence.
+  Future<void> start({Duration pollInterval = kWatchSafetyPollInterval}) async {
     if (_watchSub != null) return;
     await _coldFold();
     if (_stopped) return;

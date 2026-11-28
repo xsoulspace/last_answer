@@ -1,10 +1,13 @@
 /// The `io` variant of the supervised world adapter (mobile + desktop):
 /// oka_supervisor's `DesiredState`/`Supervisor.converge` drive the
-/// machine's world as DECLARED components — the daemon (`ecsai-daemon`)
-/// and, since leg B gap G1, the realm scheduler (`ecsai-scheduler`, the
-/// durable delegation lane's claimant pump: without it a `task
-/// op:create` sits `queued` forever). The host doctor's pointer + pid
-/// probe is the daemon's readiness truth; the supervisor record's
+/// machine's world as DECLARED components. Since harness ADR 0156 the
+/// world arm declares ONE: the resident daemon (`ecsai-daemon`) — the
+/// daemon itself starts the executor (the realm scheduler and its actor
+/// processes) when queued work may run, and the executor leaves when the
+/// queue drains. The standalone scheduler lane
+/// ([startSupervisedEcsaiScheduler], `ecsai-scheduler`) stays for an
+/// explicit start; the arm never mounts it. The host doctor's pointer +
+/// pid probe is the daemon's readiness truth; the supervisor record's
 /// identity drives the stop ladder.
 ///
 /// Platform note: this file needs `dart:io` (the `Process` machinery
@@ -75,7 +78,7 @@ final class SchedulerEarlyExit implements Exception {
   String toString() =>
       '$code${pid == null ? '' : ': pid $pid'} died inside the settle '
       'window (check the scheduler log: argv refusal, missing sibling '
-      'realm_actor.dart, or an unreadable store)';
+      'afm_realm_actor.dart, or an unreadable store)';
 }
 
 /// Boots the machine's ONE daemon for [workspace] as a DECLARED
@@ -101,17 +104,40 @@ Future<Map<String, Object?>> startSupervisedEcsaiDaemon({
   String? workspaceHint,
   String? logPath,
   Duration readinessBudget = const Duration(seconds: 30),
-}) async {
+}) => _convergeDaemon(
+  daemonExecutablePath: daemonExecutablePath,
   // ONE WORLD PER MACHINE: the hint only steers realm resolution; the
   // supervised component is always the machine's realm world home.
-  final workspace = _resolveMachineWorkspace(workspaceHint);
+  workspace: _resolveMachineWorkspace(workspaceHint),
+  logPath: logPath,
+  readinessBudget: readinessBudget,
+  registry: null,
+);
+
+/// The daemon's ONE converge pass — the whole world arm (harness ADR
+/// 0156): a single declared component, the resident daemon, which
+/// starts the executor itself when queued work may run. Honest receipts
+/// on both sides: `ok` is the plan's AND the daemon's OWN liveness
+/// after the pass, the findings merge the plan's with the provider's
+/// (a readiness timeout or a spawn failure rides the evidence stream),
+/// and a daemon already live answers `alreadyRunning` without spawning.
+Future<Map<String, Object?>> _convergeDaemon({
+  required String daemonExecutablePath,
+  required String workspace,
+  required String? logPath,
+  required Duration readinessBudget,
+  required MachineRegistry? registry,
+}) async {
   final before = _daemonView(workspace);
-  if (before['live'] == true) {
+  final beforeLive = before['live'] == true;
+  final beforePid = before['pid'];
+  if (beforeLive) {
     return {
       'ok': true,
       'alreadyRunning': true,
       'supervisor': 'oka-sdk',
-      'pid': ?before['pid'],
+      'live': true,
+      'pid': ?beforePid,
       'workspace': workspace,
     };
   }
@@ -140,12 +166,14 @@ Future<Map<String, Object?>> startSupervisedEcsaiDaemon({
     ],
   );
 
-  final supervisor = Supervisor(projectRoot: workspace);
+  final supervisor = Supervisor(projectRoot: workspace, registry: registry);
+  final evidence = _ConvergeFindings();
   final report = await supervisor.converge(
     desired: desired,
     factory: (name) => name == _providerName
         ? provider
         : throw StateError('unknown provider "$name"'),
+    evidence: evidence,
     // The pass EXPLICITLY applies (ADR-0040: converge is explicit —
     // a dry run is a declared alternative, never an ambient default).
     // ignore: avoid_redundant_argument_values
@@ -155,6 +183,7 @@ Future<Map<String, Object?>> startSupervisedEcsaiDaemon({
   final after = _daemonView(workspace);
   final live = after['live'] == true;
   final record = supervisor.registry.read(supervisor.scope, _componentId);
+  final findings = _mergedFindings(report, evidence);
   return {
     'ok': report.ok && live,
     'supervisor': 'oka-sdk',
@@ -163,22 +192,23 @@ Future<Map<String, Object?>> startSupervisedEcsaiDaemon({
     'restarted': report.restarted,
     'failedStarts': report.failedStarts,
     'pid': ?(record?.pid ?? after['pid']),
-    if (report.plan.findings.isNotEmpty)
-      'findings': [
-        for (final finding in report.plan.findings)
-          '${finding.code}: ${finding.message}',
-      ],
+    if (findings.isNotEmpty) 'findings': findings,
     'workspace': workspace,
   };
 }
 
-/// Boots the realm SCHEDULER — the durable delegation lane's claimant
-/// pump (harness ADR 0114 lane C, `realm_scheduler`) — as a SECOND
-/// declared supervisor component (`ecsai-scheduler`).
+/// Boots a STANDALONE realm scheduler — the durable delegation lane's
+/// claimant pump (harness ADR 0114 lane C, `realm_scheduler`) — as a
+/// declared supervisor component (`ecsai-scheduler`). This is an
+/// EXPLICIT start: since harness ADR 0156 the world arm does not mount
+/// it (the resident daemon starts its own executor on demand and that
+/// one leaves when the queue drains), so a standalone scheduler is only
+/// for an operator who wants a resident pump outside the daemon — and
+/// two claimants on one queue are fenced by the lease, never merged.
 ///
 /// The scheduler is SCRIPT-ONLY (the harness builds AOT artifacts for
 /// the daemon and the seat, not for it), so the component command is
-/// `dart run HARNESS/pkgs/xsoulspace_agentic_afm/bin/realm_scheduler.dart`
+/// `dart run HARNESS/pkgs/xsoulspace_agentic_host/bin/afm_realm_scheduler.dart`
 /// with `--store WORLD/coordination --scheduler-id ID --max-actors N`
 /// — exactly the argv `parseRealmSchedulerOptions` admits. Both halves
 /// are resolved, never guessed: [schedulerPath] or [harnessRoot] must
@@ -292,165 +322,51 @@ Future<Map<String, Object?>> startSupervisedEcsaiScheduler({
   );
 }
 
-/// Converges the WHOLE world — daemon AND scheduler — in ONE
-/// `Supervisor.converge` pass (one desired state, two declared
-/// components, spec order = daemon first so the world's owner is up
-/// before the scheduler's queue pump). Atomic at the resolution layer:
-/// a missing scheduler entrypoint or Dart runtime refuses the WHOLE arm
-/// by name BEFORE anything spawns — never a half-armed world.
+/// Converges the world — the resident DAEMON, the ONE declared
+/// component (harness ADR 0156) — in ONE `Supervisor.converge` pass.
 ///
-/// Keep [startSupervisedEcsaiDaemon] for daemon-only compatibility;
-/// this is the entrypoint the app's one-click arm uses (leg B G1: from
-/// a cold machine one click must give a `task op:create` a claimant).
+/// Before ADR 0156 this was two components in one pass (the daemon AND
+/// a resident scheduler) and refused the WHOLE arm when the scheduler's
+/// script-only entrypoint or a Dart runtime was missing. The daemon now
+/// starts the executor itself when queued work may run — resolving it
+/// from its own executable under its own harness checkout — so the arm
+/// asks for no scheduler entrypoint, no Dart runtime and no harness
+/// root, and none of them can refuse it. The standalone scheduler lane
+/// ([startSupervisedEcsaiScheduler]) is an explicit start, never part
+/// of the arm.
+///
+/// [debugWorkspace] pins the world home (tests never resolve the
+/// machine's); [debugRegistry] pins the oka registry (tests never touch
+/// the real `~/.oka`).
 Future<Map<String, Object?>> startSupervisedWorld({
   required String daemonExecutablePath,
-  String? harnessRoot,
-  String? schedulerPath,
-  String? dartExecutable,
   String? workspaceHint,
   String? daemonLogPath,
-  String? schedulerLogPath,
-  int maxActors = kDefaultSchedulerMaxActors,
-  String schedulerId = kDefaultSchedulerId,
   Duration readinessBudget = const Duration(seconds: 30),
-  Duration schedulerSettleWindow = kSchedulerSettleWindow,
   @visibleForTesting String? debugWorkspace,
   @visibleForTesting Object? debugRegistry,
 }) async {
-  final resolved = await _resolveSchedulerLaunch(
-    harnessRoot: harnessRoot,
-    schedulerPath: schedulerPath,
-    dartExecutable: dartExecutable,
-  );
-  if (resolved.refusal case final refusal?) {
-    // Both-or-neither: the refusal names the missing component AND
-    // lists the world's components, so the surface shows what the arm
-    // was asking for.
-    return {
-      ...refusal,
-      'components': supervisedWorldComponentIds,
-    };
-  }
   final workspace = debugWorkspace ?? _resolveMachineWorkspace(workspaceHint);
-
-  final daemonBefore = _daemonView(workspace);
-  final schedulerBefore = readSupervisedScheduler(
-    workspace: workspace,
-    debugRegistry: debugRegistry,
-  );
-  if (daemonBefore['live'] == true && schedulerBefore['live'] == true) {
-    return {
-      'ok': true,
-      'alreadyRunning': true,
-      'supervisor': 'oka-sdk',
-      'components': supervisedWorldComponentIds,
-      'daemon': {'live': true, 'pid': ?daemonBefore['pid']},
-      'scheduler': {'live': true, 'pid': ?schedulerBefore['pid']},
-      'workspace': workspace,
-    };
-  }
-
-  final daemonArgv = _daemonCommand(
-    workspace: workspace,
+  final daemon = await _convergeDaemon(
     daemonExecutablePath: daemonExecutablePath,
+    workspace: workspace,
     logPath: daemonLogPath,
-  );
-  var schedulerArgv = schedulerCommand(
-    dartExecutable: resolved.dartExecutable!,
-    schedulerScript: resolved.schedulerScript!,
-    storePath: realmStorePath(workspace),
-    schedulerId: schedulerId,
-    maxActors: maxActors,
-  );
-  if (schedulerLogPath != null && !Platform.isWindows) {
-    schedulerArgv = execWithLogWrap(schedulerArgv, schedulerLogPath);
-  }
-  final daemonProvider = _SupervisedDaemonProvider(
-    LeasedProcessProvider(
-      leaseId: _componentId,
-      command: ProcessCommand(daemonArgv.first, daemonArgv.sublist(1)),
-      registry: ProcessLeaseRegistry.forProject(workspace),
-    ),
-    () => _daemonView(workspace)['live'] == true,
-  );
-  final schedulerProvider = _SupervisedSchedulerProvider(
-    LeasedProcessProvider(
-      leaseId: _schedulerComponentId,
-      command: ProcessCommand(
-        schedulerArgv.first,
-        schedulerArgv.sublist(1),
-      ),
-      registry: ProcessLeaseRegistry.forProject(workspace),
-      workingDirectory: harnessRoot,
-    ),
-    schedulerSettleWindow,
-  );
-  final desired = DesiredState(
     readinessBudget: readinessBudget,
-    specs: [
-      // The daemon first: it owns (and on a cold machine creates) the
-      // realm store whose durable queue the scheduler pumps.
-      _serviceSpec(
-        id: _componentId,
-        providerName: _providerName,
-        command: daemonArgv,
-      ),
-      _serviceSpec(
-        id: _schedulerComponentId,
-        providerName: _schedulerProviderName,
-        command: schedulerArgv,
-      ),
-    ],
-  );
-
-  final supervisor = Supervisor(
-    projectRoot: workspace,
     registry: debugRegistry as MachineRegistry?,
   );
-  final evidence = _ConvergeFindings();
-  final report = await supervisor.converge(
-    desired: desired,
-    factory: (name) => switch (name) {
-      _providerName => daemonProvider,
-      _schedulerProviderName => schedulerProvider,
-      _ => throw StateError('unknown provider "$name"'),
-    },
-    evidence: evidence,
-    // ignore: avoid_redundant_argument_values
-    apply: true,
-  );
-
-  final daemonAfter = _daemonView(workspace);
-  final daemonLive = daemonAfter['live'] == true;
-  final schedulerAfter = readSupervisedScheduler(
-    workspace: workspace,
-    debugRegistry: debugRegistry,
-  );
-  final schedulerLive = schedulerAfter['live'] == true;
-  final daemonRecord = supervisor.registry.read(supervisor.scope, _componentId);
-  final schedulerRecord = supervisor.registry.read(
-    supervisor.scope,
-    _schedulerComponentId,
-  );
-  final ok = report.ok && daemonLive && schedulerLive;
-  final findings = _mergedFindings(report, evidence);
+  final ok = daemon['ok'] == true;
+  final findings = daemon['findings'];
   return {
     'ok': ok,
     'supervisor': 'oka-sdk',
     'components': supervisedWorldComponentIds,
-    'daemon': {
-      'live': daemonLive,
-      'pid': ?(daemonRecord?.pid ?? daemonAfter['pid']),
-    },
-    'scheduler': {
-      'live': schedulerLive,
-      'pid': ?(schedulerRecord?.pid ?? schedulerAfter['pid']),
-    },
-    'started': report.started,
-    'restarted': report.restarted,
-    'failedStarts': report.failedStarts,
+    'alreadyRunning': ?daemon['alreadyRunning'],
+    'daemon': {'live': daemon['live'], 'pid': ?daemon['pid']},
+    'started': daemon['started'],
+    'restarted': daemon['restarted'],
+    'failedStarts': daemon['failedStarts'],
     if (!ok) 'bounce': 'world_converge_failed',
-    if (findings.isNotEmpty) 'findings': findings,
+    if (findings is List && findings.isNotEmpty) 'findings': findings,
     'workspace': workspace,
   };
 }
@@ -604,12 +520,14 @@ Future<Map<String, Object?>> stopSupervisedEcsaiScheduler({
   };
 }
 
-/// Stops the WHOLE world in the DECLARED order
-/// ([supervisedWorldStopOrder]): the scheduler FIRST (stop stops
-/// spawning — no further actor is claimed against a world going away),
-/// the daemon SECOND through its own ladder (record-driven, with the
-/// pointer-pid SIGTERM fallback for daemons started outside the
-/// supervisor). Both reports ride the merged result; `ok` is the AND.
+/// Stops the world through the declared ladder
+/// ([supervisedWorldStopOrder]): a standalone scheduler record FIRST
+/// when one exists (stop stops spawning — no further actor is claimed
+/// against a world going away), the daemon SECOND through its own
+/// ladder (record-driven, with the pointer-pid SIGTERM fallback for
+/// daemons started outside the supervisor). The executor the daemon
+/// started is neither: it leaves by itself when its queue drains. Both
+/// reports ride the merged result; `ok` is the AND.
 Future<Map<String, Object?>> stopSupervisedWorld({
   required String workspace,
   Duration grace = const Duration(seconds: 10),

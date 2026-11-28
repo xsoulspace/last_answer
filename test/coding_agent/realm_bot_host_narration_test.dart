@@ -19,9 +19,11 @@ final class _ScriptedBrain implements ActorBrain {
   void reply(final String text) => _pending.removeAt(0).complete(text);
 
   /// Settles the oldest parked generate with a failure.
-  void failGeneration() => _pending.removeAt(0).completeError(
-    const BrainGenerationFailed('boom', 'no engine in the test'),
-  );
+  void failGeneration() => _pending
+      .removeAt(0)
+      .completeError(
+        const BrainGenerationFailed('boom', 'no engine in the test'),
+      );
 
   @override
   Future<String> generate({
@@ -32,6 +34,12 @@ final class _ScriptedBrain implements ActorBrain {
     _pending.add(done);
     return done.future;
   }
+
+  @override
+  Stream<String>? streamGenerate({
+    required String system,
+    required List<BrainTurn> turns,
+  }) => null;
 
   @override
   String get label => 'scripted';
@@ -90,11 +98,13 @@ Future<_Harness> _harness() async {
     },
   );
   addTearDown(host.stopAll);
-  final threadId = (await world.conversation().open(
-    actor: world.authorityFor('human-tester'),
-    topic: 'lab',
-    participants: [actor.actorId],
-  ))['threadId']! as String;
+  final threadId =
+      (await world.conversation().open(
+            actor: world.authorityFor('human-tester'),
+            topic: 'lab',
+            participants: [actor.actorId],
+          ))['threadId']!
+          as String;
   host.syncBots([actor]);
   await _waitFor(
     () => host.debugCursor.containsKey(threadId),
@@ -128,160 +138,150 @@ void main() {
   // Wave 3A — actor activity narration: the reply cycle is VISIBLE.
   // One line per actor, driven through the REAL dispatcher over a
   // hermetic world, with only the brain scripted.
-  test(
-    'narration rides the reply cycle: idle → thinking → generating → '
-    'listening, with the string statuses kept',
-    () async {
-      final (:world, :host, :brain, :actor, :threadId, :seen) =
-          await _harness();
-      final human = world.authorityFor('human-tester');
-      final conversation = world.conversation();
+  test('narration rides the reply cycle: idle → thinking → generating → '
+      'listening, with the string statuses kept', () async {
+    final (:world, :host, :brain, :actor, :threadId, :seen) = await _harness();
+    final human = world.authorityFor('human-tester');
+    final conversation = world.conversation();
 
-      // Idle before any work: the worker exists, nothing is running.
-      expect(host.narrations[actor.actorId]?.state, BotNarrationState.idle);
-      expect(host.statuses[actor.actorId], 'idle');
+    // Idle before any work: the worker exists, nothing is running.
+    expect(host.narrations[actor.actorId]?.state, BotNarrationState.idle);
+    expect(host.statuses[actor.actorId], 'idle');
 
-      await conversation.say(
-        actor: human,
-        threadId: threadId,
-        text: 'What should we ship first?',
-        addressedTo: [actor.actorId],
-      );
+    await conversation.say(
+      actor: human,
+      threadId: threadId,
+      text: 'What should we ship first?',
+      addressedTo: [actor.actorId],
+    );
 
-      // The journal-plane dispatcher drains on the watch/nudge cadence,
-      // not synchronously inside say — wait for the generate to park
-      // before releasing it (the other tests always did).
-      await _waitFor(() => brain.hasPending, because: 'generate parked');
-      brain.reply('The onboarding flow, then exports.');
-      await _waitFor(
-        () => host.narrations[actor.actorId]?.state ==
-            BotNarrationState.listening,
-        because: 'listening after the reply lands',
-      );
-      final read = await conversation.read(actor: human, threadId: threadId);
-      final beats = (read['beats']! as List).cast<Map>();
-      expect(beats.last['text'], 'The onboarding flow, then exports.');
-      expect(host.statuses[actor.actorId], 'listening');
+    // The journal-plane dispatcher drains on the watch/nudge cadence,
+    // not synchronously inside say — wait for the generate to park
+    // before releasing it (the other tests always did).
+    await _waitFor(() => brain.hasPending, because: 'generate parked');
+    brain.reply('The onboarding flow, then exports.');
+    await _waitFor(
+      () =>
+          host.narrations[actor.actorId]?.state == BotNarrationState.listening,
+      because: 'listening after the reply lands',
+    );
+    final read = await conversation.read(actor: human, threadId: threadId);
+    final beats = (read['beats']! as List).cast<Map>();
+    expect(beats.last['text'], 'The onboarding flow, then exports.');
+    expect(host.statuses[actor.actorId], 'listening');
 
-      // The recorded cycle: the wake was visible as thinking (naming the
-      // actor being answered), then generating (naming the thread
-      // topic), then the quiet listening. Registration may interleave a
-      // first listening — containsAllInOrder tolerates that.
-      expect(
-        [for (final narration in seen) narration.state],
-        containsAllInOrder(<BotNarrationState>[
-          BotNarrationState.idle,
-          BotNarrationState.thinking,
-          BotNarrationState.generating,
-          BotNarrationState.listening,
-        ]),
-      );
-      expect(
-        seen.firstWhere(
-          (narration) => narration.state == BotNarrationState.thinking,
-        ).detail,
-        'human-tester',
-      );
-      expect(
-        seen.firstWhere(
-          (narration) => narration.state == BotNarrationState.generating,
-        ).detail,
-        'lab',
-      );
-    },
-    timeout: const Timeout(Duration(minutes: 2)),
-  );
+    // The recorded cycle: the wake was visible as thinking (naming the
+    // actor being answered), then generating (naming the thread
+    // topic), then the quiet listening. Registration may interleave a
+    // first listening — containsAllInOrder tolerates that.
+    expect(
+      [for (final narration in seen) narration.state],
+      containsAllInOrder(<BotNarrationState>[
+        BotNarrationState.idle,
+        BotNarrationState.thinking,
+        BotNarrationState.generating,
+        BotNarrationState.listening,
+      ]),
+    );
+    expect(
+      seen
+          .firstWhere(
+            (narration) => narration.state == BotNarrationState.thinking,
+          )
+          .detail,
+      'human-tester',
+    );
+    expect(
+      seen
+          .firstWhere(
+            (narration) => narration.state == BotNarrationState.generating,
+          )
+          .detail,
+      'lab',
+    );
+  }, timeout: const Timeout(Duration(minutes: 2)));
 
-  test(
-    'the echo guard drops a near-identical reply into droppedEcho and '
-    'says nothing',
-    () async {
-      final (:world, :host, :brain, :actor, :threadId, :seen) =
-          await _harness();
-      final human = world.authorityFor('human-tester');
-      final conversation = world.conversation();
+  test('the echo guard drops a near-identical reply into droppedEcho and '
+      'says nothing', () async {
+    final (:world, :host, :brain, :actor, :threadId, :seen) = await _harness();
+    final human = world.authorityFor('human-tester');
+    final conversation = world.conversation();
 
-      // Cycle one lands a real reply.
-      await conversation.say(
-        actor: human,
-        threadId: threadId,
-        text: 'What should we ship first?',
-        addressedTo: [actor.actorId],
-      );
-      await _waitFor(() => brain.hasPending, because: 'first generate parked');
-      brain.reply('The onboarding flow, then exports.');
-      await _waitFor(
-        () => host.narrations[actor.actorId]?.state ==
-            BotNarrationState.listening,
-        because: 'first reply landed',
-      );
+    // Cycle one lands a real reply.
+    await conversation.say(
+      actor: human,
+      threadId: threadId,
+      text: 'What should we ship first?',
+      addressedTo: [actor.actorId],
+    );
+    await _waitFor(() => brain.hasPending, because: 'first generate parked');
+    brain.reply('The onboarding flow, then exports.');
+    await _waitFor(
+      () =>
+          host.narrations[actor.actorId]?.state == BotNarrationState.listening,
+      because: 'first reply landed',
+    );
 
-      // Cycle two: the scripted reply repeats the human's beat verbatim
-      // — the guard drops it, the narration says so, no beat is said.
-      await conversation.say(
-        actor: human,
-        threadId: threadId,
-        text: 'And the export path?',
-        addressedTo: [actor.actorId],
-      );
-      await _waitFor(
-        () => brain.hasPending,
-        because: 'second generate parked',
-      );
-      brain.reply('What should we ship first?');
-      await _waitFor(
-        () => host.narrations[actor.actorId]?.state ==
-            BotNarrationState.droppedEcho,
-        because: 'the echo guard drops the reply',
-        snapshot: () =>
-            'statuses=${host.statuses} narrations=${host.narrations} '
-            'seen=${[for (final n in seen) '${n.state}:${n.detail}']}',
-      );
-      expect(host.narrations[actor.actorId]?.detail, 'echo dropped');
-      expect(host.statuses[actor.actorId], 'listening');
-      expect(
-        [for (final narration in seen) narration.state],
-        contains(BotNarrationState.droppedEcho),
-      );
+    // Cycle two: the scripted reply repeats the human's beat verbatim
+    // — the guard drops it, the narration says so, no beat is said.
+    await conversation.say(
+      actor: human,
+      threadId: threadId,
+      text: 'And the export path?',
+      addressedTo: [actor.actorId],
+    );
+    await _waitFor(() => brain.hasPending, because: 'second generate parked');
+    brain.reply('What should we ship first?');
+    await _waitFor(
+      () =>
+          host.narrations[actor.actorId]?.state ==
+          BotNarrationState.droppedEcho,
+      because: 'the echo guard drops the reply',
+      snapshot: () =>
+          'statuses=${host.statuses} narrations=${host.narrations} '
+          'seen=${[for (final n in seen) '${n.state}:${n.detail}']}',
+    );
+    expect(host.narrations[actor.actorId]?.detail, 'echo dropped');
+    expect(host.statuses[actor.actorId], 'listening');
+    expect([
+      for (final narration in seen) narration.state,
+    ], contains(BotNarrationState.droppedEcho));
 
-      final read = await conversation.read(actor: human, threadId: threadId);
-      expect((read['beats']! as List).length, 3); // 2 human + 1 real reply
-    },
-    timeout: const Timeout(Duration(minutes: 2)),
-  );
+    final read = await conversation.read(actor: human, threadId: threadId);
+    expect((read['beats']! as List).length, 3); // 2 human + 1 real reply
+  }, timeout: const Timeout(Duration(minutes: 2)));
 
-  test(
-    'a failed generation lands on failed with the exact status',
-    () async {
-      final (:world, :host, :brain, :actor, :threadId, :seen) =
-          await _harness();
-      final human = world.authorityFor('human-tester');
-      final conversation = world.conversation();
+  test('a failed generation lands on failed with the exact status', () async {
+    final (:world, :host, :brain, :actor, :threadId, :seen) = await _harness();
+    final human = world.authorityFor('human-tester');
+    final conversation = world.conversation();
 
-      await conversation.say(
-        actor: human,
-        threadId: threadId,
-        text: 'Say something.',
-        addressedTo: [actor.actorId],
-      );
-      await _waitFor(() => brain.hasPending, because: 'generate parked');
-      brain.failGeneration();
-      await _waitFor(
-        () =>
-            host.narrations[actor.actorId]?.state == BotNarrationState.failed,
-        because: 'the failed generation is visible',
-      );
-      // First failure of the streak: the string status is 'degraded: …',
-      // the narration keeps the exact string as its detail — code FIRST,
-      // then the failure's own message (the 2026-11-18 diagnosability
-      // law: `native_engine` names the lane, the message names why).
-      expect(host.narrations[actor.actorId]?.detail, 'degraded: boom · no engine in the test');
-      expect(host.statuses[actor.actorId], 'degraded: boom · no engine in the test');
-      expect(
-        [for (final narration in seen) narration.state],
-        contains(BotNarrationState.failed),
-      );
-    },
-    timeout: const Timeout(Duration(minutes: 2)),
-  );
+    await conversation.say(
+      actor: human,
+      threadId: threadId,
+      text: 'Say something.',
+      addressedTo: [actor.actorId],
+    );
+    await _waitFor(() => brain.hasPending, because: 'generate parked');
+    brain.failGeneration();
+    await _waitFor(
+      () => host.narrations[actor.actorId]?.state == BotNarrationState.failed,
+      because: 'the failed generation is visible',
+    );
+    // First failure of the streak: the string status is 'degraded: …',
+    // the narration keeps the exact string as its detail — code FIRST,
+    // then the failure's own message (the 2026-11-18 diagnosability
+    // law: `native_engine` names the lane, the message names why).
+    expect(
+      host.narrations[actor.actorId]?.detail,
+      'degraded: boom · no engine in the test',
+    );
+    expect(
+      host.statuses[actor.actorId],
+      'degraded: boom · no engine in the test',
+    );
+    expect([
+      for (final narration in seen) narration.state,
+    ], contains(BotNarrationState.failed));
+  }, timeout: const Timeout(Duration(minutes: 2)));
 }

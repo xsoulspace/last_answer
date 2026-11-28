@@ -83,6 +83,8 @@ import 'package:lastanswer/ui_shell/status_edge.dart';
 import 'package:lastanswer/ui_shell/surfaces.dart';
 import 'package:lastanswer/ui_shell/view_documents.dart';
 import 'package:lastanswer/ui_shell/view_people.dart';
+import 'package:lastanswer/ui_work/work_format.dart'
+    show workItemHeadline, workItemSurfaceId;
 import 'package:lastanswer/ui_workspaces/workspace_notifier.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -255,6 +257,10 @@ class _AppShellState extends State<AppShell> {
     // source, and the daemon's liveness becomes the defer law's input.
     _service.resolveCastRung = _worldState.castDeclFor;
     _service.daemonLiveGetter = () => _worldState.daemonLive;
+    // Harness ADR 0154 §6 — the Work surfaces' item verbs ride the ONE
+    // seated human: the chat service owns the identity (it is seated
+    // when the world opens), the read model borrows it per call.
+    _worldState.humanAuthority = () => _service.humanAuthority;
     unawaited(_service.ensureReady());
     // First entry (the chat-first projection): the shell asks the
     // service to seed the world's first channel ONCE at boot — a fresh
@@ -273,11 +279,15 @@ class _AppShellState extends State<AppShell> {
     }
     _service.addListener(_onServiceChanged);
     unawaited(_startLaWorld());
-    // Phase 1d: the world's ambient poll (the doctor/journal/registry
-    // pass behind the status edge). The shell polls only the service it
-    // OWNS — an injected one (tests, a future root DI) manages its own
-    // cadence, so a test binding never leaves a pending timer.
-    if (_ownsWorldState) _worldState.startPolling();
+    // Streaming law (no short poll): ONE explicit read at shell start.
+    // Journal/task/telemetry facts refresh from the shared append watch;
+    // only the notification-free health lanes keep the named 60 s safety
+    // refresh. An injected service (tests) manages its own cadence.
+    if (_ownsWorldState) {
+      unawaited(_worldState.refresh());
+      _worldState.startPolling();
+    }
+    _worldState.addListener(_onWorldConsent);
     unawaited(_restoreLayout());
     unawaited(
       _miniWindowPersistence.restoreInto(_miniWindows, _miniWindowSpec),
@@ -305,6 +315,52 @@ class _AppShellState extends State<AppShell> {
         ..splitActive = _onSplit
         ..selectRoom = _debugSelectRoom;
     }
+  }
+
+  /// The ONE decision sheet for turning agents on. The world publishes a
+  /// pending consent only on a real need (a task that will run, or a beat
+  /// to a daemon-bound actor); plain notes/ideas/chat never reach here.
+  /// One sheet per request — a second publish while one is open reuses
+  /// the same request, and a dismiss is an honest "Not now".
+  void _onWorldConsent() {
+    if (!mounted) return;
+    final request = _worldState.pendingAgentsConsent;
+    if (request == null || request.answered || _consentOpen) return;
+    _consentOpen = true;
+    unawaited(_showAgentsConsent(request));
+  }
+
+  bool _consentOpen = false;
+
+  Future<void> _showAgentsConsent(final AgentsConsentRequest request) async {
+    final allow = await showLaDialog<bool>(
+      context: context,
+      builder: (final dialogContext) => LaDialog(
+        key: const ValueKey('agents.consent'),
+        titleText: context.l10n.agentsConsentTitle,
+        description: context.l10n.agentsConsentBody,
+        showClose: false,
+        actions: [
+          LaButton(
+            key: const ValueKey('agents.consent.notNow'),
+            label: context.l10n.agentsConsentNotNow,
+            variant: LaButtonVariant.ghost,
+            // Pop through the DIALOG's navigator, not the shell's: the
+            // shell context resolves to go_router's root and would pop
+            // the last page off the stack on a "Not now".
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+          ),
+          LaButton(
+            key: const ValueKey('agents.consent.allow'),
+            label: context.l10n.agentsConsentAllow,
+            variant: LaButtonVariant.primary,
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+          ),
+        ],
+      ),
+    );
+    _consentOpen = false;
+    request.resolve(allow == true);
   }
 
   /// Focus fell to nothing (a click on non-focusable chrome): the
@@ -503,6 +559,7 @@ class _AppShellState extends State<AppShell> {
       AcpBridgeRegistry.detectedAgents.removeListener(_onAcpCatalogChanged);
     }
     _service.removeListener(_onServiceChanged);
+    _worldState.removeListener(_onWorldConsent);
     _laWorldFeed?.stop();
     _laWorld?.dispose();
     if (_ownsWorldState) _worldState.dispose();
@@ -1376,7 +1433,8 @@ class _AppShellState extends State<AppShell> {
         label: l10n.edgeArmWorld,
         group: 'actions',
         icon: Icons.power_settings_new,
-        run: () => unawaited(_worldState.armWorld()),
+        // The real need asks; the process stays behind the decision.
+        run: () => unawaited(_worldState.requestAgents()),
       ),
     ];
   }
@@ -1617,12 +1675,26 @@ class _AppShellState extends State<AppShell> {
         actorDisplayFallback(actorId);
   }
 
+  /// The `work:<itemId>` tab's title: the item's own headline off the
+  /// world's journal projection (recomputed per build inside the strip's
+  /// ListenableBuilder — the title-stuck bug law: an item retitled or
+  /// created after the tab opened still titles truthfully); an id the
+  /// projection does not carry keeps its honest raw id.
+  String? _workTitle(final String id) {
+    if (!isWorkItemSurfaceId(id)) return null;
+    final itemId = id.substring('work:'.length);
+    for (final item in _worldState.workItems) {
+      if (item.itemId == itemId) return workItemHeadline(item);
+    }
+    return itemId;
+  }
+
   /// The kind list's ordered registry slice (the action bar's grammar):
   /// every static surface the bar fronts.
   List<SurfaceSpec> _viewSpecs(final SurfaceRegistry surfaces) => const [
     kConversationsSurfaceId,
     kDocumentsSurfaceId,
-    kBoardsSurfaceId,
+    kWorkSurfaceId,
     kFilesystemSurfaceId,
     kBrowserSurfaceId,
     kInspectorSurfaceId,
@@ -1810,6 +1882,21 @@ class _AppShellState extends State<AppShell> {
       );
       if (spec != null) surfaces[id] = spec;
     }
+    // Harness ADR 0154 — `work:<itemId>` specs are runtime facts too (an
+    // item's tab exists only while it is open): the same per-build
+    // projection, exact-id keys resolved ahead of the prefix-generic
+    // kinds and never cached. An addressee routes to the actor's info
+    // tab; a link to another item routes through the ONE router.
+    for (final id in _layout.allTabs) {
+      if (!isWorkItemSurfaceId(id)) continue;
+      final spec = workItemSurfaceSpec(
+        id,
+        world: _worldState,
+        onOpenItem: (final itemId) => _onSelectTab(workItemSurfaceId(itemId)),
+        onTapActor: _onFocusActorIntent,
+      );
+      if (spec != null) surfaces[id] = spec;
+    }
     _projects = context.read<ProjectsNotifier?>();
     // The retired `ScreenLayout`'s small-screen law, inlined (the lane
     // must not import lib/_library): small = width < 450 (its
@@ -1849,7 +1936,8 @@ class _AppShellState extends State<AppShell> {
                     topicOf: _service.topicOf,
                   ) ??
                   _documentTitle(id) ??
-                  _actorTitle(id),
+                  _actorTitle(id) ??
+                  _workTitle(id),
               leadingFor: _leadingFor,
               child: Shortcuts(
                 shortcuts: _viewTabShortcuts(),
@@ -1986,6 +2074,9 @@ class _AppShellState extends State<AppShell> {
                                   world: _worldState,
                                   onOpenModels: _openModelsTab,
                                   onOpenInbox: _openInbox,
+                                  onOpenWork: () => _onLayoutChanged(
+                                    _routeOpen(_layout, kWorkSurfaceId),
+                                  ),
                                 ),
                                 SizedBox(
                                   height: MediaQuery.of(
@@ -2201,7 +2292,8 @@ class _AppShellState extends State<AppShell> {
                 topicOf: _service.topicOf,
               ) ??
               _documentTitle(id) ??
-              _actorTitle(id),
+              _actorTitle(id) ??
+              _workTitle(id),
           leadingFor: _leadingFor,
           pickerLink: _pickerLink,
           pickerOwner: _pickerOpen && _pickerGroup == group,

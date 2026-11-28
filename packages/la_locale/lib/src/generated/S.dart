@@ -3003,6 +3003,48 @@ abstract class S {
   /// **'Discard changes'**
   String get actorsDiscardChanges;
 
+  /// No description provided for @actorsRevert.
+  ///
+  /// In en, this message translates to:
+  /// **'Revert'**
+  String get actorsRevert;
+
+  /// No description provided for @actorsIdentitySection.
+  ///
+  /// In en, this message translates to:
+  /// **'Identity'**
+  String get actorsIdentitySection;
+
+  /// No description provided for @actorInfoDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get actorInfoDetails;
+
+  /// No description provided for @modelsColModel.
+  ///
+  /// In en, this message translates to:
+  /// **'Model'**
+  String get modelsColModel;
+
+  /// No description provided for @modelsColProvider.
+  ///
+  /// In en, this message translates to:
+  /// **'Provider'**
+  String get modelsColProvider;
+
+  /// No description provided for @modelsColBrain.
+  ///
+  /// In en, this message translates to:
+  /// **'Brain'**
+  String get modelsColBrain;
+
+  /// No description provided for @modelsColState.
+  ///
+  /// In en, this message translates to:
+  /// **'State'**
+  String get modelsColState;
+
   /// No description provided for @actorsPersonaLabel.
   ///
   /// In en, this message translates to:
@@ -3156,37 +3198,37 @@ abstract class S {
   /// Status edge: the ecsai daemon is live.
   ///
   /// In en, this message translates to:
-  /// **'world live'**
+  /// **'Agents ready'**
   String get statusEdgeWorldLive;
 
   /// Status edge: daemon live but its binary predates the last build.
   ///
   /// In en, this message translates to:
-  /// **'world live · binary stale'**
+  /// **'Agents ready · update needed'**
   String get statusEdgeWorldLiveStale;
 
   /// Status edge: no daemon is live.
   ///
   /// In en, this message translates to:
-  /// **'world down'**
+  /// **'Agents off'**
   String get statusEdgeWorldDown;
 
   /// Status edge: the supervised converge is running.
   ///
   /// In en, this message translates to:
-  /// **'world arming…'**
+  /// **'Starting agents…'**
   String get statusEdgeWorldArming;
 
   /// Status edge: the converge failed, named.
   ///
   /// In en, this message translates to:
-  /// **'arm failed · {reason}'**
+  /// **'Couldn\'t start agents · {reason}'**
   String statusEdgeArmFailed(Object reason);
 
   /// Status edge: the one-click arm button.
   ///
   /// In en, this message translates to:
-  /// **'Arm'**
+  /// **'Turn on'**
   String get statusEdgeArm;
 
   /// Status edge: no config declares a model palette.
@@ -3252,13 +3294,13 @@ abstract class S {
   /// One-click daemon arm (G2).
   ///
   /// In en, this message translates to:
-  /// **'Arm world'**
+  /// **'Turn on agents'**
   String get edgeArmWorld;
 
   /// The arm converge is running.
   ///
   /// In en, this message translates to:
-  /// **'Arming…'**
+  /// **'Starting…'**
   String get edgeArming;
 
   /// Stops the supervised daemon.
@@ -3318,19 +3360,19 @@ abstract class S {
   /// Landing inbox: daemon-down row.
   ///
   /// In en, this message translates to:
-  /// **'The ecsai world is not running'**
+  /// **'Agents are off. Turn them on when you want to delegate work.'**
   String get inboxWorldDown;
 
   /// Landing inbox: converge running.
   ///
   /// In en, this message translates to:
-  /// **'Arming the world…'**
+  /// **'Starting agents…'**
   String get inboxWorldArming;
 
   /// Landing inbox: converge failed.
   ///
   /// In en, this message translates to:
-  /// **'Arm failed'**
+  /// **'Couldn\'t start agents'**
   String get inboxWorldArmFailed;
 
   /// The Models surface title.
@@ -3438,26 +3480,26 @@ abstract class S {
   /// Models header fact.
   ///
   /// In en, this message translates to:
-  /// **'daemon live'**
+  /// **'Local helper running'**
   String get modelsDaemonLive;
 
   /// Models header fact.
   ///
   /// In en, this message translates to:
-  /// **'daemon down'**
+  /// **'Local helper stopped'**
   String get modelsDaemonDown;
 
-  /// Models header fact: the supervised realm scheduler (delegation claimant) is running.
+  /// Models header fact: an executor (the on-demand scheduler and its actors) is running.
   ///
   /// In en, this message translates to:
-  /// **'scheduler live'**
-  String get modelsSchedulerLive;
+  /// **'executor live'**
+  String get modelsExecutorLive;
 
-  /// Models header fact: no supervised realm scheduler — delegated tasks would sit queued.
+  /// Models header fact: no executor runs — the normal resting state; the resident daemon starts one when work may run.
   ///
   /// In en, this message translates to:
-  /// **'scheduler down'**
-  String get modelsSchedulerDown;
+  /// **'executor not running'**
+  String get modelsExecutorIdle;
 
   /// Models: per-actor tool-loop telemetry section.
   ///
@@ -4380,7 +4422,7 @@ abstract class S {
   /// Wave N5 2026-11-16 (task honesty: detail, cancel, queued reason).
   ///
   /// In en, this message translates to:
-  /// **'queued - waiting for a scheduler: arm the world'**
+  /// **'queued — agents are off; turn them on and a worker starts on demand'**
   String get inboxQueuedReason;
 
   /// Wave N5 2026-11-16 (task honesty: detail, cancel, queued reason).
@@ -5180,6 +5222,378 @@ abstract class S {
   /// In en, this message translates to:
   /// **'Now'**
   String get actorInfoNowSection;
+
+  /// The Work surface tab title: work items, the queue and the plans on one screen.
+  ///
+  /// In en, this message translates to:
+  /// **'Work'**
+  String get viewWorkTitle;
+
+  /// Work surface: the items list empty state.
+  ///
+  /// In en, this message translates to:
+  /// **'No work items yet. Create an idea, a goal or a task to begin.'**
+  String get workEmpty;
+
+  /// Work surface: opens the new item sheet.
+  ///
+  /// In en, this message translates to:
+  /// **'New item'**
+  String get workNewItem;
+
+  /// Work surface: the items filter showing open items only.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get workFilterOpen;
+
+  /// Work surface: the items filter showing every item.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get workFilterAll;
+
+  /// Work surface: the idea item kind.
+  ///
+  /// In en, this message translates to:
+  /// **'Idea'**
+  String get workKindIdea;
+
+  /// Work surface: the goal item kind.
+  ///
+  /// In en, this message translates to:
+  /// **'Goal'**
+  String get workKindGoal;
+
+  /// Work surface: the task item kind.
+  ///
+  /// In en, this message translates to:
+  /// **'Task'**
+  String get workKindTask;
+
+  /// Work surface: the items section label.
+  ///
+  /// In en, this message translates to:
+  /// **'Work items'**
+  String get workSectionItems;
+
+  /// Work surface: the durable queue board section label.
+  ///
+  /// In en, this message translates to:
+  /// **'Queue'**
+  String get workSectionQueue;
+
+  /// Work surface: the planning cards section label.
+  ///
+  /// In en, this message translates to:
+  /// **'Plans'**
+  String get workSectionPlans;
+
+  /// Work surface header: queue health (ADR 0156).
+  ///
+  /// In en, this message translates to:
+  /// **'{running} running · {queued} queued · {waiting} waiting on you'**
+  String workHealth(Object running, Object queued, Object waiting);
+
+  /// Status edge: queue health while work runs, waits or is addressed to the human.
+  ///
+  /// In en, this message translates to:
+  /// **'{running} run · {queued} queued · {waiting} yours'**
+  String statusEdgeQueue(Object running, Object queued, Object waiting);
+
+  /// New item sheet: the title field placeholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Title (one line, optional)'**
+  String get workNewTitle;
+
+  /// New item sheet: the body field placeholder.
+  ///
+  /// In en, this message translates to:
+  /// **'What is the work?'**
+  String get workNewBody;
+
+  /// New item sheet: the definition-of-done field placeholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Definition of done (optional)'**
+  String get workNewDefinition;
+
+  /// New item sheet: the create action.
+  ///
+  /// In en, this message translates to:
+  /// **'Create'**
+  String get workNewCreate;
+
+  /// New item sheet: delegate a task so an actor runs it under the resident daemon.
+  ///
+  /// In en, this message translates to:
+  /// **'Delegate'**
+  String get workNewDelegate;
+
+  /// New item sheet: what the delegate action does.
+  ///
+  /// In en, this message translates to:
+  /// **'Delegate instead: an actor runs it under the resident daemon.'**
+  String get workNewDelegateHint;
+
+  /// Item surface: post a contribution.
+  ///
+  /// In en, this message translates to:
+  /// **'Post'**
+  String get workItemPost;
+
+  /// Item surface: steer the executing cast (the creator channel).
+  ///
+  /// In en, this message translates to:
+  /// **'Guide'**
+  String get workItemGuide;
+
+  /// Item surface: the contribution field placeholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a contribution: any reader may post.'**
+  String get workItemContributeHint;
+
+  /// Item surface: apply the chosen status.
+  ///
+  /// In en, this message translates to:
+  /// **'Set status'**
+  String get workItemStatus;
+
+  /// Item surface: the status reason field placeholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Reason (optional)'**
+  String get workItemStatusReason;
+
+  /// Item surface: a review verdict that accepts the work.
+  ///
+  /// In en, this message translates to:
+  /// **'Accept'**
+  String get workItemAccept;
+
+  /// Item surface: a review verdict that rejects the work.
+  ///
+  /// In en, this message translates to:
+  /// **'Reject'**
+  String get workItemReject;
+
+  /// Item surface: the review verdict note field placeholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Review note (optional)'**
+  String get workItemVerdictNote;
+
+  /// Item surface: the creator withdraws the work.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel the work'**
+  String get workItemCancel;
+
+  /// Item surface: a new attempt on the item.
+  ///
+  /// In en, this message translates to:
+  /// **'Run again'**
+  String get workItemRetry;
+
+  /// Item surface: the owner decision that an unknown attempt did take effect.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm the effect'**
+  String get workItemConfirmEffect;
+
+  /// Item surface: the owner decision that an unknown attempt is discarded.
+  ///
+  /// In en, this message translates to:
+  /// **'Discard and retry'**
+  String get workItemDiscardRetry;
+
+  /// Item surface: the attempts section label.
+  ///
+  /// In en, this message translates to:
+  /// **'Attempts'**
+  String get workItemAttempts;
+
+  /// Item surface: the conversation section label.
+  ///
+  /// In en, this message translates to:
+  /// **'Conversation'**
+  String get workItemConversation;
+
+  /// Item surface: an item thread without beats.
+  ///
+  /// In en, this message translates to:
+  /// **'No beats yet.'**
+  String get workItemNoBeats;
+
+  /// Item surface: the links section label.
+  ///
+  /// In en, this message translates to:
+  /// **'Links'**
+  String get workItemLinks;
+
+  /// Item surface: why a queued attempt is not running (ADR 0156).
+  ///
+  /// In en, this message translates to:
+  /// **'Not running'**
+  String get workItemNotRunning;
+
+  /// Item surface: the words before what blocks a blocked item.
+  ///
+  /// In en, this message translates to:
+  /// **'blocked on'**
+  String get workItemBlockedOn;
+
+  /// Item surface: the words before a superseded item successor.
+  ///
+  /// In en, this message translates to:
+  /// **'superseded by'**
+  String get workItemSupersededBy;
+
+  /// Item surface: the parent link label.
+  ///
+  /// In en, this message translates to:
+  /// **'parent'**
+  String get workItemParent;
+
+  /// Item surface: the children link label.
+  ///
+  /// In en, this message translates to:
+  /// **'children'**
+  String get workItemChildren;
+
+  /// Item surface: the successor field placeholder (a superseded task names its successor).
+  ///
+  /// In en, this message translates to:
+  /// **'Successor item id (for superseded)'**
+  String get workItemSuccessor;
+
+  /// Item surface: what the guide button does (harness ADR 0154 section 3).
+  ///
+  /// In en, this message translates to:
+  /// **'Steer the executing cast: the creator channel.'**
+  String get workItemGuideHint;
+
+  /// No description provided for @workFilterNeedsMe.
+  ///
+  /// In en, this message translates to:
+  /// **'Needs me'**
+  String get workFilterNeedsMe;
+
+  /// No description provided for @workColumnOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open'**
+  String get workColumnOpen;
+
+  /// No description provided for @workColumnProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'In progress'**
+  String get workColumnProgress;
+
+  /// No description provided for @workColumnBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked'**
+  String get workColumnBlocked;
+
+  /// No description provided for @workColumnDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get workColumnDone;
+
+  /// No description provided for @workLegacyRecord.
+  ///
+  /// In en, this message translates to:
+  /// **'run record'**
+  String get workLegacyRecord;
+
+  /// No description provided for @workNewTrackOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Track only — don\'t run'**
+  String get workNewTrackOnly;
+
+  /// No description provided for @workNewTrackHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Tracked only: no actor will run this task.'**
+  String get workNewTrackHint;
+
+  /// No description provided for @workNewRunHint.
+  ///
+  /// In en, this message translates to:
+  /// **'An actor runs this task under the resident daemon.'**
+  String get workNewRunHint;
+
+  /// Status edge: the queue health segment semantic name.
+  ///
+  /// In en, this message translates to:
+  /// **'work'**
+  String get statusEdgeWork;
+
+  /// Human words for the agents consent/startup chrome.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on agents?'**
+  String get agentsConsentTitle;
+
+  /// Human words for the agents consent/startup chrome.
+  ///
+  /// In en, this message translates to:
+  /// **'A local helper can read and change the files you allow. It starts only when you agree.'**
+  String get agentsConsentBody;
+
+  /// Human words for the agents consent/startup chrome.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn on'**
+  String get agentsConsentAllow;
+
+  /// Human words for the agents consent/startup chrome.
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get agentsConsentNotNow;
+
+  /// Human words for the agents consent/startup chrome.
+  ///
+  /// In en, this message translates to:
+  /// **'Agent startup'**
+  String get agentsModeTitle;
+
+  /// Human words for the agents consent/startup chrome.
+  ///
+  /// In en, this message translates to:
+  /// **'When needed'**
+  String get agentsModeWhenNeeded;
+
+  /// Human words for the agents consent/startup chrome.
+  ///
+  /// In en, this message translates to:
+  /// **'Always on'**
+  String get agentsModeAlways;
+
+  /// Human words for the agents consent/startup chrome.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get agentsModeOff;
+
+  /// Human words for the agents consent/startup chrome.
+  ///
+  /// In en, this message translates to:
+  /// **'Agents are unavailable here'**
+  String get agentsUnavailableHere;
+
+  /// Human words for the agents consent/startup chrome.
+  ///
+  /// In en, this message translates to:
+  /// **'Local helper'**
+  String get agentsLocalHelper;
 }
 
 class _SDelegate extends LocalizationsDelegate<S> {

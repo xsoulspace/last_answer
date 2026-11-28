@@ -49,13 +49,13 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show ChangeNotifier, Listenable;
 import 'package:lastanswer/data_agents/acp/acp_bridge_registry.dart';
 import 'package:lastanswer/data_agents/acp/acp_bridge_transport.dart';
-import 'package:lastanswer/data_agents/acp/acp_shot_cut.dart';
 import 'package:lastanswer/data_agents/acp/acp_shot_session.dart';
 import 'package:lastanswer/data_agents/acp/acp_turn_claim.dart';
 import 'package:lastanswer/data_agents/acp/acp_turn_worker.dart';
 import 'package:lastanswer/data_journal/realm_chat_service.dart';
 import 'package:lastanswer/data_journal/realm_world.dart';
 import 'package:lastanswer/data_journal/world_state_service.dart';
+import 'package:xsoulspace_agentic_harness/xsoulspace_agentic_harness.dart';
 
 /// The bridge's lifecycle word (observability rows read it; the runtime
 /// underneath keeps its own status — this is the BRIDGE's seat).

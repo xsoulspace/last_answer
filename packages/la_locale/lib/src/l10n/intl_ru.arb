@@ -528,6 +528,13 @@
   "actorsEditTooltip": "Изменить актёра",
   "actorsSaveChanges": "Сохранить изменения",
   "actorsDiscardChanges": "Отменить изменения",
+  "actorsRevert": "Вернуть",
+  "actorsIdentitySection": "Личность",
+  "actorInfoDetails": "Подробности",
+  "modelsColModel": "Модель",
+  "modelsColProvider": "Провайдер",
+  "modelsColBrain": "Мозг",
+  "modelsColState": "Состояние",
   "actorsPersonaLabel": "Промпт персоны",
   "actorsPersonaHint": "Отправляется дословно как системный промпт, когда актёр говорит; пусто — синтезируется из имени и роли.",
   "actorsTemperatureLabel": "Температура",
@@ -556,12 +563,12 @@
   "unknownSurfaceTitle": "Неизвестная поверхность",
   "railViews": "Представления",
   "railViewSwitchTooltip": "Переключить представление",
-  "statusEdgeWorldLive": "мир активен",
-  "statusEdgeWorldLiveStale": "мир активен · бинарник устарел",
-  "statusEdgeWorldDown": "мир не запущен",
-  "statusEdgeWorldArming": "запуск мира…",
-  "statusEdgeArmFailed": "сбой запуска · {reason}",
-  "statusEdgeArm": "Запустить",
+  "statusEdgeWorldLive": "Агенты готовы",
+  "statusEdgeWorldLiveStale": "Агенты готовы · требуется обновление",
+  "statusEdgeWorldDown": "Агенты выключены",
+  "statusEdgeWorldArming": "Запуск агентов…",
+  "statusEdgeArmFailed": "Не удалось запустить агентов · {reason}",
+  "statusEdgeArm": "Включить",
   "statusEdgeNoPalette": "палитра не объявлена",
   "statusEdgePaletteRefused": "палитра отклонена",
   "statusEdgePrimary": "основная {rung}",
@@ -572,7 +579,7 @@
   "statusEdgeMeshJoining": "mesh: подключение",
   "statusEdgeAttention": "внимание: {count}",
   "statusEdgeAttentionWaiting": "внимание: {permissions} разрешений, {running} в работе",
-  "edgeArmWorld": "Запустить мир",
+  "edgeArmWorld": "Включить агентов",
   "edgeArming": "Запуск…",
   "edgeStopWorld": "Остановить",
   "edgeRestartWorld": "Перезапустить",
@@ -583,9 +590,9 @@
   "inboxEmpty": "Ничего не требует внимания",
   "inboxDeny": "Отклонить",
   "inboxAllow": "Разрешить",
-  "inboxWorldDown": "Мир ecsai не запущен",
-  "inboxWorldArming": "Запуск мира…",
-  "inboxWorldArmFailed": "Сбой запуска",
+  "inboxWorldDown": "Агенты выключены. Включите их, когда захотите делегировать работу.",
+  "inboxWorldArming": "Запуск агентов…",
+  "inboxWorldArmFailed": "Не удалось запустить агентов",
   "viewModelsTitle": "Модели",
   "viewLensTitle": "Линза",
   "modelsNoPalette": "Для этого мира не объявлено ни одной модели",
@@ -603,11 +610,11 @@
   "modelsSystemLanesHint": "Собственные быстрые решения мира — не трогайте их",
   "modelsActorsMore": "+{count} ещё",
   "modelsEscalatedTo": "застрял → попробовали {model}",
-  "modelsDaemonLive": "демон активен",
-  "modelsDaemonDown": "демон не запущен",
+  "modelsDaemonLive": "Локальный помощник работает",
+  "modelsDaemonDown": "Локальный помощник остановлен",
   "modelsDaemonStale": "бинарник устарел",
-  "modelsSchedulerLive": "планировщик активен",
-  "modelsSchedulerDown": "планировщик не запущен",
+  "modelsExecutorLive": "исполнитель активен",
+  "modelsExecutorIdle": "исполнитель не запущен",
   "modelsEditPalette": "Правка палитры",
   "modelsValidate": "Проверить",
   "modelsSave": "Сохранить",
@@ -1072,7 +1079,7 @@
   "@actorsHumanNameAutomatic": {
     "description": "Device human profile: the name is the account, not an actor field."
   },
-  "inboxQueuedReason": "в очереди - ждёт планировщик: запустите world",
+  "inboxQueuedReason": "в очереди — агенты выключены; включите их, и исполнитель запустится по требованию",
   "@inboxQueuedReason": {
     "description": "Wave N5 2026-11-16 (task honesty: detail, cancel, queued reason)."
   },
@@ -1577,5 +1584,236 @@
   "actorsStatusIdle": "простаивает",
   "actorsStatusFailed": "сбой",
   "roomsFilterHint": "Фильтр",
-  "actorInfoNowSection": "Сейчас"
+  "actorInfoNowSection": "Сейчас",
+  "viewWorkTitle": "Работа",
+  "@viewWorkTitle": {
+    "description": "The Work surface tab title: work items, the queue and the plans on one screen."
+  },
+  "workEmpty": "Пока нет рабочих элементов. Создайте идею, цель или задачу.",
+  "@workEmpty": {
+    "description": "Work surface: the items list empty state."
+  },
+  "workNewItem": "Новый элемент",
+  "@workNewItem": {
+    "description": "Work surface: opens the new item sheet."
+  },
+  "workFilterOpen": "Открытые",
+  "@workFilterOpen": {
+    "description": "Work surface: the items filter showing open items only."
+  },
+  "workFilterAll": "Все",
+  "@workFilterAll": {
+    "description": "Work surface: the items filter showing every item."
+  },
+  "workKindIdea": "Идея",
+  "@workKindIdea": {
+    "description": "Work surface: the idea item kind."
+  },
+  "workKindGoal": "Цель",
+  "@workKindGoal": {
+    "description": "Work surface: the goal item kind."
+  },
+  "workKindTask": "Задача",
+  "@workKindTask": {
+    "description": "Work surface: the task item kind."
+  },
+  "workSectionItems": "Рабочие элементы",
+  "@workSectionItems": {
+    "description": "Work surface: the items section label."
+  },
+  "workSectionQueue": "Очередь",
+  "@workSectionQueue": {
+    "description": "Work surface: the durable queue board section label."
+  },
+  "workSectionPlans": "Планы",
+  "@workSectionPlans": {
+    "description": "Work surface: the planning cards section label."
+  },
+  "workHealth": "{running} выполняется · {queued} в очереди · {waiting} ждут вас",
+  "@workHealth": {
+    "description": "Work surface header: queue health (ADR 0156).",
+    "placeholders": {
+      "running": {},
+      "queued": {},
+      "waiting": {}
+    }
+  },
+  "statusEdgeQueue": "{running} идёт · {queued} в очереди · {waiting} ваши",
+  "@statusEdgeQueue": {
+    "description": "Status edge: queue health while work runs, waits or is addressed to the human.",
+    "placeholders": {
+      "running": {},
+      "queued": {},
+      "waiting": {}
+    }
+  },
+  "workNewTitle": "Заголовок (одна строка, необязательно)",
+  "@workNewTitle": {
+    "description": "New item sheet: the title field placeholder."
+  },
+  "workNewBody": "В чём работа?",
+  "@workNewBody": {
+    "description": "New item sheet: the body field placeholder."
+  },
+  "workNewDefinition": "Критерий готовности (необязательно)",
+  "@workNewDefinition": {
+    "description": "New item sheet: the definition-of-done field placeholder."
+  },
+  "workNewCreate": "Создать",
+  "@workNewCreate": {
+    "description": "New item sheet: the create action."
+  },
+  "workNewDelegate": "Делегировать",
+  "@workNewDelegate": {
+    "description": "New item sheet: delegate a task so an actor runs it under the resident daemon."
+  },
+  "workNewDelegateHint": "Или делегируйте: актор выполнит это под резидентным демоном.",
+  "@workNewDelegateHint": {
+    "description": "New item sheet: what the delegate action does."
+  },
+  "workItemPost": "Отправить",
+  "@workItemPost": {
+    "description": "Item surface: post a contribution."
+  },
+  "workItemGuide": "Направить",
+  "@workItemGuide": {
+    "description": "Item surface: steer the executing cast (the creator channel)."
+  },
+  "workItemContributeHint": "Добавить вклад: может любой читатель.",
+  "@workItemContributeHint": {
+    "description": "Item surface: the contribution field placeholder."
+  },
+  "workItemStatus": "Задать статус",
+  "@workItemStatus": {
+    "description": "Item surface: apply the chosen status."
+  },
+  "workItemStatusReason": "Причина (необязательно)",
+  "@workItemStatusReason": {
+    "description": "Item surface: the status reason field placeholder."
+  },
+  "workItemAccept": "Принять",
+  "@workItemAccept": {
+    "description": "Item surface: a review verdict that accepts the work."
+  },
+  "workItemReject": "Отклонить",
+  "@workItemReject": {
+    "description": "Item surface: a review verdict that rejects the work."
+  },
+  "workItemVerdictNote": "Заметка ревью (необязательно)",
+  "@workItemVerdictNote": {
+    "description": "Item surface: the review verdict note field placeholder."
+  },
+  "workItemCancel": "Отменить работу",
+  "@workItemCancel": {
+    "description": "Item surface: the creator withdraws the work."
+  },
+  "workItemRetry": "Запустить снова",
+  "@workItemRetry": {
+    "description": "Item surface: a new attempt on the item."
+  },
+  "workItemConfirmEffect": "Подтвердить эффект",
+  "@workItemConfirmEffect": {
+    "description": "Item surface: the owner decision that an unknown attempt did take effect."
+  },
+  "workItemDiscardRetry": "Отбросить и повторить",
+  "@workItemDiscardRetry": {
+    "description": "Item surface: the owner decision that an unknown attempt is discarded."
+  },
+  "workItemAttempts": "Попытки",
+  "@workItemAttempts": {
+    "description": "Item surface: the attempts section label."
+  },
+  "workItemConversation": "Беседа",
+  "@workItemConversation": {
+    "description": "Item surface: the conversation section label."
+  },
+  "workItemNoBeats": "Пока нет тактов.",
+  "@workItemNoBeats": {
+    "description": "Item surface: an item thread without beats."
+  },
+  "workItemLinks": "Связи",
+  "@workItemLinks": {
+    "description": "Item surface: the links section label."
+  },
+  "workItemNotRunning": "Не выполняется",
+  "@workItemNotRunning": {
+    "description": "Item surface: why a queued attempt is not running (ADR 0156)."
+  },
+  "workItemBlockedOn": "заблокировано на",
+  "@workItemBlockedOn": {
+    "description": "Item surface: the words before what blocks a blocked item."
+  },
+  "workItemSupersededBy": "заменено на",
+  "@workItemSupersededBy": {
+    "description": "Item surface: the words before a superseded item successor."
+  },
+  "workItemParent": "родитель",
+  "@workItemParent": {
+    "description": "Item surface: the parent link label."
+  },
+  "workItemChildren": "дети",
+  "@workItemChildren": {
+    "description": "Item surface: the children link label."
+  },
+  "workItemSuccessor": "Id элемента-преемника (для superseded)",
+  "@workItemSuccessor": {
+    "description": "Item surface: the successor field placeholder (a superseded task names its successor)."
+  },
+  "workItemGuideHint": "Направить исполняющих акторов: канал создателя.",
+  "workFilterNeedsMe": "Нужно мне",
+  "workColumnOpen": "Открыто",
+  "workColumnProgress": "В работе",
+  "workColumnBlocked": "Заблокировано",
+  "workColumnDone": "Готово",
+  "workLegacyRecord": "запись запуска",
+  "workNewTrackOnly": "Только отслеживать — не запускать",
+  "workNewTrackHint": "Только отслеживается: ни один актёр не выполнит эту задачу.",
+  "workNewRunHint": "Актёр выполнит эту задачу под резидентным демоном.",
+  "@workItemGuideHint": {
+    "description": "Item surface: what the guide button does (harness ADR 0154 section 3)."
+  },
+  "statusEdgeWork": "работа",
+  "@statusEdgeWork": {
+    "description": "Status edge: the queue health segment semantic name."
+  },
+  "agentsConsentTitle": "Включить агентов?",
+  "@agentsConsentTitle": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsConsentBody": "Локальный помощник может читать и изменять разрешённые вами файлы. Он запускается только после вашего согласия.",
+  "@agentsConsentBody": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsConsentAllow": "Включить",
+  "@agentsConsentAllow": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsConsentNotNow": "Не сейчас",
+  "@agentsConsentNotNow": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsModeTitle": "Запуск агентов",
+  "@agentsModeTitle": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsModeWhenNeeded": "По необходимости",
+  "@agentsModeWhenNeeded": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsModeAlways": "Всегда включены",
+  "@agentsModeAlways": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsModeOff": "Выключены",
+  "@agentsModeOff": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsUnavailableHere": "Агенты здесь недоступны",
+  "@agentsUnavailableHere": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsLocalHelper": "Локальный помощник",
+  "@agentsLocalHelper": {
+    "description": "Human words for the agents consent/startup chrome."
+  }
 }

@@ -97,7 +97,8 @@ void main() {
           // The kit overlay host (same shape as last_answer_app.dart):
           // LaTooltip/LaMenuAnchor/LaSelect below need a Portal ancestor.
           builder: (final context, final child) =>
-              Portal(child: child ?? const SizedBox.shrink()),localizationsDelegates: S.localizationsDelegates,
+              Portal(child: child ?? const SizedBox.shrink()),
+          localizationsDelegates: S.localizationsDelegates,
           supportedLocales: S.supportedLocales,
           home: Scaffold(body: WorldChatSurface(service: service)),
         ),
@@ -167,7 +168,8 @@ void main() {
           // The kit overlay host (same shape as last_answer_app.dart):
           // LaTooltip/LaMenuAnchor/LaSelect below need a Portal ancestor.
           builder: (final context, final child) =>
-              Portal(child: child ?? const SizedBox.shrink()),localizationsDelegates: S.localizationsDelegates,
+              Portal(child: child ?? const SizedBox.shrink()),
+          localizationsDelegates: S.localizationsDelegates,
           supportedLocales: S.supportedLocales,
           home: Scaffold(body: WorldChatSurface(service: service)),
         ),
@@ -235,7 +237,8 @@ void main() {
               // The kit overlay host (same shape as last_answer_app.dart):
               // LaTooltip/LaMenuAnchor/LaSelect below need a Portal ancestor.
               builder: (final context, final child) =>
-                  Portal(child: child ?? const SizedBox.shrink()),localizationsDelegates: S.localizationsDelegates,
+                  Portal(child: child ?? const SizedBox.shrink()),
+              localizationsDelegates: S.localizationsDelegates,
               supportedLocales: S.supportedLocales,
               home: Scaffold(body: WorldChatSurface(service: service)),
             ),
@@ -307,7 +310,8 @@ void main() {
             // The kit overlay host (same shape as last_answer_app.dart):
             // LaTooltip/LaMenuAnchor/LaSelect below need a Portal ancestor.
             builder: (final context, final child) =>
-                Portal(child: child ?? const SizedBox.shrink()),localizationsDelegates: S.localizationsDelegates,
+                Portal(child: child ?? const SizedBox.shrink()),
+            localizationsDelegates: S.localizationsDelegates,
             supportedLocales: S.supportedLocales,
             home: Scaffold(body: WorldChatSurface(service: service)),
           ),
@@ -339,7 +343,8 @@ void main() {
               // The kit overlay host (same shape as last_answer_app.dart):
               // LaTooltip/LaMenuAnchor/LaSelect below need a Portal ancestor.
               builder: (final context, final child) =>
-                  Portal(child: child ?? const SizedBox.shrink()),localizationsDelegates: S.localizationsDelegates,
+                  Portal(child: child ?? const SizedBox.shrink()),
+              localizationsDelegates: S.localizationsDelegates,
               supportedLocales: S.supportedLocales,
               home: Scaffold(body: WorldChatSurface(service: service)),
             ),
@@ -420,7 +425,8 @@ void main() {
               // The kit overlay host (same shape as last_answer_app.dart):
               // LaTooltip/LaMenuAnchor/LaSelect below need a Portal ancestor.
               builder: (final context, final child) =>
-                  Portal(child: child ?? const SizedBox.shrink()),localizationsDelegates: S.localizationsDelegates,
+                  Portal(child: child ?? const SizedBox.shrink()),
+              localizationsDelegates: S.localizationsDelegates,
               supportedLocales: S.supportedLocales,
               home: Scaffold(body: WorldChatSurface(service: service)),
             ),
@@ -460,4 +466,69 @@ void main() {
       expect(answers, <bool>[true]);
     },
   );
+
+  testWidgets('a plain room sends with zero agent requests (falsifier a)', (
+    final tester,
+  ) async {
+    late final RealmChatService service;
+    late final ActorProfile plain;
+    await tester.runAsync(() async {
+      final temp = await Directory.systemTemp.createTemp('la_plain_chat_');
+      addTearDown(() => temp.delete(recursive: true));
+      final world = (await RealmWorld.open(rootOverride: temp.path))!;
+      service = RealmChatService(
+        debugWorldOverride: world,
+        debugRosterOverride: ActorRoster(replicaId: 'tester'),
+        debugStartBotDispatcher: false,
+      );
+      addTearDown(service.dispose);
+      await service.ensureReady();
+      // No `cast:` brainRef: a normal actor the in-process host answers.
+      plain = (await service.createActor(
+        displayName: 'Plain',
+        kind: ActorKind.model,
+        brainRef: '',
+      ))!;
+      await service.startThread(
+        topic: 'Plain',
+        participants: <String>[plain.actorId],
+      );
+    });
+
+    final worldState = hermeticWorldState();
+    addTearDown(worldState.dispose);
+    await tester.pumpWidget(
+      ChangeNotifierProvider<RealmChatService>.value(
+        value: service,
+        child: ChangeNotifierProvider<WorldStateService>.value(
+          value: worldState,
+          child: MaterialApp(
+            builder: (final context, final child) =>
+                Portal(child: child ?? const SizedBox.shrink()),
+            localizationsDelegates: S.localizationsDelegates,
+            supportedLocales: S.supportedLocales,
+            home: Scaffold(body: WorldChatSurface(service: service)),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    await tester.enterText(
+      find.byKey(const ValueKey('worldchat.composer')),
+      'just a note',
+    );
+    await tester.tap(find.byKey(const ValueKey('worldchat.send')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(find.text('just a note'), findsOneWidget);
+    // No consent sheet, no process spawn, no failure state.
+    expect(worldState.pendingAgentsConsent, isNull);
+    expect(worldState.armState, WorldArmState.idle);
+    expect(
+      find.byKey(const ValueKey('worldchat.daemonAbsent.arm')),
+      findsNothing,
+    );
+  });
 }

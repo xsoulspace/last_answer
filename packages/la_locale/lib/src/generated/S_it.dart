@@ -1627,6 +1627,27 @@ class SIt extends S {
   String get actorsDiscardChanges => 'Scarta modifiche';
 
   @override
+  String get actorsRevert => 'Ripristina';
+
+  @override
+  String get actorsIdentitySection => 'Identità';
+
+  @override
+  String get actorInfoDetails => 'Dettagli';
+
+  @override
+  String get modelsColModel => 'Modello';
+
+  @override
+  String get modelsColProvider => 'Provider';
+
+  @override
+  String get modelsColBrain => 'Cervello';
+
+  @override
+  String get modelsColState => 'Stato';
+
+  @override
   String get actorsPersonaLabel => 'Prompt della persona';
 
   @override
@@ -1712,24 +1733,25 @@ class SIt extends S {
   String get railViewSwitchTooltip => 'Cambia vista';
 
   @override
-  String get statusEdgeWorldLive => 'mondo attivo';
+  String get statusEdgeWorldLive => 'Agenti pronti';
 
   @override
-  String get statusEdgeWorldLiveStale => 'mondo attivo · binario obsoleto';
+  String get statusEdgeWorldLiveStale =>
+      'Agenti pronti · aggiornamento richiesto';
 
   @override
-  String get statusEdgeWorldDown => 'mondo fermo';
+  String get statusEdgeWorldDown => 'Agenti disattivati';
 
   @override
-  String get statusEdgeWorldArming => 'avvio del mondo…';
+  String get statusEdgeWorldArming => 'Avvio degli agenti…';
 
   @override
   String statusEdgeArmFailed(Object reason) {
-    return 'avvio fallito · $reason';
+    return 'Impossibile avviare gli agenti · $reason';
   }
 
   @override
-  String get statusEdgeArm => 'Avvia';
+  String get statusEdgeArm => 'Attiva';
 
   @override
   String get statusEdgeNoPalette => 'nessuna palette dichiarata';
@@ -1770,7 +1792,7 @@ class SIt extends S {
   }
 
   @override
-  String get edgeArmWorld => 'Avvia il mondo';
+  String get edgeArmWorld => 'Attiva gli agenti';
 
   @override
   String get edgeArming => 'Avvio…';
@@ -1803,13 +1825,14 @@ class SIt extends S {
   String get inboxAllow => 'Consenti';
 
   @override
-  String get inboxWorldDown => 'Il mondo ecsai non è in esecuzione';
+  String get inboxWorldDown =>
+      'Gli agenti sono disattivati. Attivali quando vuoi delegare un lavoro.';
 
   @override
-  String get inboxWorldArming => 'Avvio del mondo…';
+  String get inboxWorldArming => 'Avvio degli agenti…';
 
   @override
-  String get inboxWorldArmFailed => 'Avvio fallito';
+  String get inboxWorldArmFailed => 'Impossibile avviare gli agenti';
 
   @override
   String get viewModelsTitle => 'Modelli';
@@ -1871,16 +1894,16 @@ class SIt extends S {
   }
 
   @override
-  String get modelsDaemonLive => 'daemon attivo';
+  String get modelsDaemonLive => 'Helper locale in esecuzione';
 
   @override
-  String get modelsDaemonDown => 'daemon fermo';
+  String get modelsDaemonDown => 'Helper locale fermo';
 
   @override
-  String get modelsSchedulerLive => 'scheduler attivo';
+  String get modelsExecutorLive => 'esecutore attivo';
 
   @override
-  String get modelsSchedulerDown => 'scheduler fermo';
+  String get modelsExecutorIdle => 'esecutore non attivo';
 
   @override
   String get modelsTelemetry => 'Dispatch recenti';
@@ -2404,7 +2427,7 @@ class SIt extends S {
 
   @override
   String get inboxQueuedReason =>
-      'in coda - in attesa di uno scheduler: arma il world';
+      'in coda — agenti disattivati; attivali e un lavoratore si avvia su richiesta';
 
   @override
   String get inboxTaskDetail => 'Dettaglio task';
@@ -2838,4 +2861,202 @@ class SIt extends S {
 
   @override
   String get actorInfoNowSection => 'Adesso';
+
+  @override
+  String get viewWorkTitle => 'Lavoro';
+
+  @override
+  String get workEmpty =>
+      'Ancora nessun elemento di lavoro. Crea una idea, un obiettivo o un compito per iniziare.';
+
+  @override
+  String get workNewItem => 'Nuovo elemento';
+
+  @override
+  String get workFilterOpen => 'Aperti';
+
+  @override
+  String get workFilterAll => 'Tutti';
+
+  @override
+  String get workKindIdea => 'Idea';
+
+  @override
+  String get workKindGoal => 'Obiettivo';
+
+  @override
+  String get workKindTask => 'Compito';
+
+  @override
+  String get workSectionItems => 'Elementi di lavoro';
+
+  @override
+  String get workSectionQueue => 'Coda';
+
+  @override
+  String get workSectionPlans => 'Piani';
+
+  @override
+  String workHealth(Object running, Object queued, Object waiting) {
+    return '$running in esecuzione · $queued in coda · $waiting in attesa di te';
+  }
+
+  @override
+  String statusEdgeQueue(Object running, Object queued, Object waiting) {
+    return '$running attivi · $queued in coda · $waiting tuoi';
+  }
+
+  @override
+  String get workNewTitle => 'Titolo (una riga, facoltativo)';
+
+  @override
+  String get workNewBody => 'Qual è il lavoro?';
+
+  @override
+  String get workNewDefinition => 'Criterio di completamento (facoltativo)';
+
+  @override
+  String get workNewCreate => 'Crea';
+
+  @override
+  String get workNewDelegate => 'Delega';
+
+  @override
+  String get workNewDelegateHint =>
+      'In alternativa delega: un attore lo esegue sotto il demone residente.';
+
+  @override
+  String get workItemPost => 'Pubblica';
+
+  @override
+  String get workItemGuide => 'Guida';
+
+  @override
+  String get workItemContributeHint =>
+      'Aggiungi un contributo: può scrivere chiunque lo legga.';
+
+  @override
+  String get workItemStatus => 'Imposta stato';
+
+  @override
+  String get workItemStatusReason => 'Motivo (facoltativo)';
+
+  @override
+  String get workItemAccept => 'Accetta';
+
+  @override
+  String get workItemReject => 'Rifiuta';
+
+  @override
+  String get workItemVerdictNote => 'Nota di revisione (facoltativo)';
+
+  @override
+  String get workItemCancel => 'Annulla il lavoro';
+
+  @override
+  String get workItemRetry => 'Esegui di nuovo';
+
+  @override
+  String get workItemConfirmEffect => 'Conferma l effetto';
+
+  @override
+  String get workItemDiscardRetry => 'Scarta e riprova';
+
+  @override
+  String get workItemAttempts => 'Tentativi';
+
+  @override
+  String get workItemConversation => 'Conversazione';
+
+  @override
+  String get workItemNoBeats => 'Ancora nessun battito.';
+
+  @override
+  String get workItemLinks => 'Collegamenti';
+
+  @override
+  String get workItemNotRunning => 'Non in esecuzione';
+
+  @override
+  String get workItemBlockedOn => 'bloccato da';
+
+  @override
+  String get workItemSupersededBy => 'sostituito da';
+
+  @override
+  String get workItemParent => 'padre';
+
+  @override
+  String get workItemChildren => 'figli';
+
+  @override
+  String get workItemSuccessor =>
+      'Id dell\'elemento successore (per sostituito)';
+
+  @override
+  String get workItemGuideHint =>
+      'Guida gli attori in esecuzione: il canale del creatore.';
+
+  @override
+  String get workFilterNeedsMe => 'Serve a me';
+
+  @override
+  String get workColumnOpen => 'Aperto';
+
+  @override
+  String get workColumnProgress => 'In corso';
+
+  @override
+  String get workColumnBlocked => 'Bloccato';
+
+  @override
+  String get workColumnDone => 'Fatto';
+
+  @override
+  String get workLegacyRecord => 'record di esecuzione';
+
+  @override
+  String get workNewTrackOnly => 'Solo tracciare — non eseguire';
+
+  @override
+  String get workNewTrackHint =>
+      'Solo tracciato: nessun attore eseguirà questo compito.';
+
+  @override
+  String get workNewRunHint =>
+      'Un attore esegue questo compito sotto il demone residente.';
+
+  @override
+  String get statusEdgeWork => 'lavoro';
+
+  @override
+  String get agentsConsentTitle => 'Attivare gli agenti?';
+
+  @override
+  String get agentsConsentBody =>
+      'Un helper locale può leggere e modificare i file che consenti. Si avvia solo se accetti.';
+
+  @override
+  String get agentsConsentAllow => 'Attiva';
+
+  @override
+  String get agentsConsentNotNow => 'Non ora';
+
+  @override
+  String get agentsModeTitle => 'Avvio degli agenti';
+
+  @override
+  String get agentsModeWhenNeeded => 'Quando serve';
+
+  @override
+  String get agentsModeAlways => 'Sempre attivi';
+
+  @override
+  String get agentsModeOff => 'Disattivati';
+
+  @override
+  String get agentsUnavailableHere => 'Gli agenti non sono disponibili qui';
+
+  @override
+  String get agentsLocalHelper => 'Helper locale';
 }

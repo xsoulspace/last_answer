@@ -28,7 +28,7 @@
 ///
 /// Widget keys are the agent's UI contract (DESIGN §6): `actor.info`,
 /// `actor.info.facts`, `actor.info.now(.status/.line/.tasks)`,
-/// `actor.info.save`, `actor.info.channels`,
+/// `actor.edit.revert`, `actor.info.channels`,
 /// `actor.info.channel.<channelId>`, `actor.info.absent`,
 /// `actor.info.imageSpend`, and the retired card's
 /// `actor.info.retired` + `actor.info.revive` (with `.bounce`).
@@ -43,11 +43,12 @@ import 'package:lastanswer/data_journal/world_state_service.dart';
 import 'package:lastanswer/ecs_plugins/conversation/conversation_spaces.dart';
 import 'package:lastanswer/ui_chat/actor_avatar.dart';
 import 'package:lastanswer/ui_chat/actor_brain.dart';
+import 'package:lastanswer/ui_chat/editable_actor_avatar.dart';
 import 'package:lastanswer/ui_chat/actor_presence.dart';
 import 'package:lastanswer/ui_chat/actor_profile_editor.dart';
-import 'package:lastanswer/ui_chat/human_profile.dart';
 import 'package:lastanswer/ui_chat/actor_status.dart';
 import 'package:lastanswer/ui_chat/channel_members_ui.dart';
+import 'package:lastanswer/ui_chat/human_profile.dart';
 import 'package:lastanswer/ui_models/agent_config/agent_config.dart';
 import 'package:lastanswer/ui_shell/shell_theme.dart';
 import 'package:lastanswer/ui_shell/view_people.dart';
@@ -173,19 +174,24 @@ final class ActorInfoSurface extends StatelessWidget {
       padding: ShellTokens.sectionPadding,
       child: Row(
         children: [
-          ActorAvatar(profile: display, size: 44),
+          // ONE mark for this identity: the header's avatar is the
+          // control; the editor below deliberately omits its own copy.
+          live
+              ? EditableActorAvatar(
+                  profile: display,
+                  size: 44,
+                  onChanged: (final avatar) => unawaited(
+                    service.updateActor(actorId: actorId, avatar: avatar),
+                  ),
+                )
+              : ActorAvatar(profile: display, size: 44),
           const SizedBox(width: 10),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  display.displayName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: laUi.body.copyWith(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 2),
+                // The name is NOT repeated here: the editor's heading
+                // field below is the one editable name control.
                 Text(
                   [
                     display.kind.name.toUpperCase(),
@@ -313,60 +319,12 @@ final class ActorInfoSurface extends StatelessWidget {
     );
   }
 
-  /// The read-only facts block: journal field names in mono, verbatim
-  /// values (the beat-details actor-card law — facts are never
-  /// localized, never paraphrased).
-  Widget _facts(final BuildContext context, final ActorProfile display) {
-    final person = isDeviceHumanProfile(
-      actorId: actorId,
-      kind: display.kind,
-      humanActorId: service.humanActorId,
-    );
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
-      child: Column(
-        key: const ValueKey('actor.info.facts'),
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _factRow(context, 'kind', display.kind.name, 'kind'),
-          _factRow(context, 'actorId', display.actorId, 'actorId'),
-          if (!person && display.brainRef.isNotEmpty)
-            _factRow(context, 'brainRef', display.brainRef, 'brainRef'),
-          // ADR 0143 — the actor's own set, as the durable fact it
-          // is (empty = the world policy whole). The device human
-          // has no set.
-          if (!person)
-            if (service.brainSets[actorId] case final set? when set.isNotEmpty)
-              _factRow(context, 'brainSet', set.join(', '), 'brainSet'),
-        ],
-      ),
-    );
-  }
-
-  Widget _factRow(
-    final BuildContext context,
-    final String field,
-    final String value,
-    final String name,
-  ) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 1.5),
-    child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SizedBox(
-          width: 72,
-          child: Text(field, style: LaTokens.mono(10.5, context.shellMuted)),
-        ),
-        Expanded(
-          child: Text(
-            value,
-            key: ValueKey('actor.info.fact.$name'),
-            style: LaTokens.mono(10.5, context.la.ink),
-          ),
-        ),
-      ],
-    ),
-  );
+  /// ONE mono line for the identity's machine facts. The actor's NAME
+  /// is never repeated here — it is the editable heading field below.
+  /// Verbatim field names live in [Details], a disclosure named in the
+  /// user's language (never "journal facts").
+  Widget _facts(final BuildContext context, final ActorProfile display) =>
+      _ActorFacts(service: service, actorId: actorId, display: display);
 
   /// The editable identity. The device human gets the account-name
   /// block. Every other actor gets the EXISTING one actor editor
@@ -379,12 +337,7 @@ final class ActorInfoSurface extends StatelessWidget {
     )) {
       return Padding(
         padding: ShellTokens.sectionPadding,
-        child: HumanProfileSection(
-          profile: profile,
-          onAvatar: (final avatar) {
-            unawaited(service.updateActor(actorId: actorId, avatar: avatar));
-          },
-        ),
+        child: const HumanProfileSection(),
       );
     }
     return Padding(
@@ -405,18 +358,19 @@ final class ActorInfoSurface extends StatelessWidget {
           transportOfRung: (final id) =>
               context.read<WorldStateService?>()?.transportOfRung(id),
         ),
-        saveKey: const ValueKey('actor.info.save'),
+        // The header above owns the one editable avatar mark.
+        includeAvatar: false,
         initialBrainSet: service.brainSets[actorId] ?? const <String>[],
         initialSelfBind: (service.selfBinds[actorId] ?? 'allow') != 'deny',
-        onSave:
+        onChanged:
             ({
-              required displayName,
-              required role,
-              required systemPrompt,
-              required brainRef,
-              required avatar,
-              required brainSet,
-              required selfBind,
+              displayName,
+              role,
+              systemPrompt,
+              brainRef,
+              avatar,
+              brainSet,
+              selfBind,
             }) {
               unawaited(
                 service.updateActor(
@@ -427,7 +381,9 @@ final class ActorInfoSurface extends StatelessWidget {
                   brainRef: brainRef,
                   avatar: avatar,
                   brainSet: brainSet,
-                  selfBind: selfBind ? 'allow' : 'deny',
+                  selfBind: selfBind == null
+                      ? null
+                      : (selfBind ? 'allow' : 'deny'),
                 ),
               );
             },
@@ -587,42 +543,143 @@ final class _NowSection extends StatelessWidget {
     final running = runningTasksOf(worldState, actorId);
     return Padding(
       padding: ShellTokens.sectionPadding,
-      child: Column(
+      child: Row(
         key: const ValueKey('actor.info.now'),
+        children: [
+          ActorStatusMark(
+            key: const ValueKey('actor.info.now.status'),
+            status: presence,
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              // The narration line already carries the state word and
+              // its age ("idle · 37m") — never print both.
+              line ?? word,
+              key: const ValueKey('actor.info.now.line'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.laUi.compact.copyWith(
+                color: context.laUi.inkMuted,
+              ),
+            ),
+          ),
+          if (running > 0)
+            Text(
+              running == 1 ? '1 task' : '$running tasks',
+              key: const ValueKey('actor.info.now.tasks'),
+              style: LaTokens.mono(10, context.shellMuted),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// ONE mono line for an actor's machine facts, with a [Details] disclosure
+/// for the verbatim field names. The disclosure is named in the user's
+/// language — "journal facts" is an internal term, never a UI label.
+/// The actor's name is NOT repeated here: it is the editable heading field.
+final class _ActorFacts extends StatefulWidget {
+  const _ActorFacts({
+    required this.service,
+    required this.actorId,
+    required this.display,
+  });
+
+  final RealmChatService service;
+  final String actorId;
+  final ActorProfile display;
+
+  @override
+  State<_ActorFacts> createState() => _ActorFactsState();
+}
+
+class _ActorFactsState extends State<_ActorFacts> {
+  var _open = false;
+
+  Widget _row(
+    final BuildContext context,
+    final String field,
+    final String value,
+    final String name,
+  ) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 1.5),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox(
+          width: 72,
+          child: Text(field, style: LaTokens.mono(10.5, context.shellMuted)),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            key: ValueKey('actor.info.fact.$name'),
+            style: LaTokens.mono(10.5, context.la.ink),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  @override
+  Widget build(final BuildContext context) {
+    final service = widget.service;
+    final display = widget.display;
+    final person = isDeviceHumanProfile(
+      actorId: widget.actorId,
+      kind: display.kind,
+      humanActorId: service.humanActorId,
+    );
+    final line = <String>[
+      display.kind.name,
+      if (!person && display.brainRef.isNotEmpty) display.brainRef,
+      if (!person)
+        if (service.brainSets[widget.actorId] case final set?
+            when set.isNotEmpty)
+          'set: ${set.join(', ')}',
+    ].join(' · ');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l10n.actorInfoNowSection, style: shellSectionLabel(context)),
-          const SizedBox(height: 4),
           Row(
             children: [
-              ActorStatusMark(
-                key: const ValueKey('actor.info.now.status'),
-                status: presence,
+              Expanded(
+                child: Text(
+                  line,
+                  key: const ValueKey('actor.info.facts'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: LaTokens.mono(10.5, context.la.ink),
+                ),
               ),
-              const SizedBox(width: 6),
-              Text(word, style: context.laUi.compact),
+              LaButton.icon(
+                key: const ValueKey('actor.info.details'),
+                size: LaButtonSize.sm,
+                dense: true,
+                tooltip: context.l10n.actorInfoDetails,
+                icon: Icon(
+                  _open ? Icons.expand_less : Icons.expand_more,
+                  size: 15,
+                ),
+                onPressed: () => setState(() => _open = !_open),
+              ),
             ],
           ),
-          if (line != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                line,
-                key: const ValueKey('actor.info.now.line'),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: LaTokens.mono(10, context.shellMuted),
-              ),
-            ),
-          if (running > 0)
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                running == 1 ? '1 task running' : '$running tasks running',
-                key: const ValueKey('actor.info.now.tasks'),
-                style: LaTokens.mono(10, context.shellMuted),
-              ),
-            ),
+          if (_open) ...[
+            const SizedBox(height: 4),
+            _row(context, 'kind', display.kind.name, 'kind'),
+            _row(context, 'actorId', display.actorId, 'actorId'),
+            if (!person && display.brainRef.isNotEmpty)
+              _row(context, 'brainRef', display.brainRef, 'brainRef'),
+            if (!person)
+              if (service.brainSets[widget.actorId] case final set?
+                  when set.isNotEmpty)
+                _row(context, 'brainSet', set.join(', '), 'brainSet'),
+          ],
         ],
       ),
     );

@@ -43,13 +43,14 @@ import 'package:lastanswer/ecs_world/creature_mark.dart';
 import 'package:lastanswer/ecs_world/creatures.dart';
 import 'package:lastanswer/ecs_world/world.dart';
 import 'package:lastanswer/ui_chat/actor_avatar.dart';
+import 'package:lastanswer/ui_chat/editable_actor_avatar.dart';
 import 'package:lastanswer/ui_chat/actor_brain.dart';
 import 'package:lastanswer/ui_chat/actor_presence.dart';
 import 'package:lastanswer/ui_chat/actor_profile_editor.dart';
-import 'package:lastanswer/ui_chat/human_profile.dart';
 import 'package:lastanswer/ui_chat/actor_status.dart';
 import 'package:lastanswer/ui_chat/brain_health_dot.dart';
 import 'package:lastanswer/ui_chat/brain_provider_picker.dart';
+import 'package:lastanswer/ui_chat/human_profile.dart';
 import 'package:lastanswer/ui_models/agent_config/agent_config.dart';
 import 'package:lastanswer/ui_shell/project_scope_picker.dart';
 import 'package:lastanswer/ui_shell/shell_theme.dart';
@@ -705,7 +706,7 @@ class _RetiredList extends StatelessWidget {
 
 /// The focused actor's profile: identity, brain, sampling, persona —
 /// and an EDIT affordance that switches in place to
-/// [ActorProfileEditor] (no modal; Save routes through
+/// [ActorProfileEditor] (no modal, no Save: each change routes through
 /// `RealmChatService.updateActor`, which persists the world record and
 /// rebuilds the bot loop when the profile materially changed). The
 /// hermetic seam — the shell routes actor taps into `actor:<id>` tabs.
@@ -748,42 +749,55 @@ class _ActorPanelState extends State<_ActorPanel> {
       return SingleChildScrollView(
         child: Padding(
           padding: ShellTokens.sectionPadding,
-          child: ActorProfileEditor(
-            profile: profile,
-            brainOptions: availableBrainOptions(
-              paletteRungs:
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Align(
+                alignment: Alignment.centerRight,
+                child: LaButton.icon(
+                  key: const ValueKey('shell.context.actor.close'),
+                  size: LaButtonSize.sm,
+                  dense: true,
+                  icon: const Icon(Icons.close_outlined, size: 15),
+                  onPressed: () => setState(() => _editing = false),
+                ),
+              ),
+              ActorProfileEditor(
+                // The header above owns the one editable avatar mark.
+                includeAvatar: false,
+                profile: profile,
+                brainOptions: availableBrainOptions(
+                  paletteRungs:
+                      context.read<WorldStateService?>()?.generativeDecls ??
+                      const [],
+                  defaultOpenRouterModel: _defaultOpenRouterModel(context),
+                  subscriptionModels: subscriptionModelsOf(context),
+                ),
+                castProviders: castProviderIndex(
                   context.read<WorldStateService?>()?.generativeDecls ??
-                  const [],
-              defaultOpenRouterModel: _defaultOpenRouterModel(context),
-              subscriptionModels: subscriptionModelsOf(context),
-            ),
-            castProviders: castProviderIndex(
-              context.read<WorldStateService?>()?.generativeDecls ?? const [],
-            ),
-            tiersForBrain: (final ref) => reasoningTiersForBrainRef(
-              ref,
-              transportOfRung: (final id) =>
-                  context.read<WorldStateService?>()?.transportOfRung(id),
-            ),
-            saveKey: const ValueKey('shell.context.actor.save'),
-            onCancel: () => setState(() => _editing = false),
-            initialBrainSet:
-                service.brainSets[widget.actorId] ?? const <String>[],
-            initialSelfBind:
-                (service.selfBinds[widget.actorId] ?? 'allow') != 'deny',
-            onSave:
-                ({
-                  required displayName,
-                  required role,
-                  required systemPrompt,
-                  required brainRef,
-                  required avatar,
-                  required brainSet,
-                  required selfBind,
-                }) {
-                  unawaited(
-                    service
-                        .updateActor(
+                      const [],
+                ),
+                tiersForBrain: (final ref) => reasoningTiersForBrainRef(
+                  ref,
+                  transportOfRung: (final id) =>
+                      context.read<WorldStateService?>()?.transportOfRung(id),
+                ),
+                initialBrainSet:
+                    service.brainSets[widget.actorId] ?? const <String>[],
+                initialSelfBind:
+                    (service.selfBinds[widget.actorId] ?? 'allow') != 'deny',
+                onChanged:
+                    ({
+                      displayName,
+                      role,
+                      systemPrompt,
+                      brainRef,
+                      avatar,
+                      brainSet,
+                      selfBind,
+                    }) {
+                      unawaited(
+                        service.updateActor(
                           actorId: widget.actorId,
                           displayName: displayName,
                           role: role,
@@ -791,13 +805,14 @@ class _ActorPanelState extends State<_ActorPanel> {
                           brainRef: brainRef,
                           avatar: avatar,
                           brainSet: brainSet,
-                          selfBind: selfBind ? 'allow' : 'deny',
-                        )
-                        .then((final ok) {
-                          if (mounted && ok) setState(() => _editing = false);
-                        }),
-                  );
-                },
+                          selfBind: selfBind == null
+                              ? null
+                              : (selfBind ? 'allow' : 'deny'),
+                        ),
+                      );
+                    },
+              ),
+            ],
           ),
         ),
       );
@@ -856,19 +871,25 @@ class _ActorPanelState extends State<_ActorPanel> {
             padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
             child: Row(
               children: [
-                ActorAvatar(profile: display, size: 44),
+                profile == null
+                    ? ActorAvatar(profile: display, size: 44)
+                    : EditableActorAvatar(
+                        profile: display,
+                        size: 44,
+                        onChanged: (final avatar) => unawaited(
+                          service.updateActor(
+                            actorId: widget.actorId,
+                            avatar: avatar,
+                          ),
+                        ),
+                      ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        display.displayName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: laUi.body.copyWith(fontWeight: FontWeight.w600),
-                      ),
-                      const SizedBox(height: 2),
+                      // One name, one control: the editor's heading field
+                      // below is the only name on this surface.
                       Text(
                         [
                           display.kind.name.toUpperCase(),
@@ -887,19 +908,7 @@ class _ActorPanelState extends State<_ActorPanel> {
           if (deviceHuman)
             Padding(
               padding: ShellTokens.sectionPadding,
-              child: HumanProfileSection(
-                profile: display,
-                onAvatar: profile == null
-                    ? (_) {}
-                    : (final avatar) {
-                        unawaited(
-                          service.updateActor(
-                            actorId: widget.actorId,
-                            avatar: avatar,
-                          ),
-                        );
-                      },
-              ),
+              child: const HumanProfileSection(),
             ),
           if (!deviceHuman) ...[
             _Section(

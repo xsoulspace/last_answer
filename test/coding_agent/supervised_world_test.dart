@@ -4,10 +4,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lastanswer/data_agents/supervised/supervised_world_io.dart';
 import 'package:oka_supervisor/oka_supervisor.dart';
 
-/// Leg B gap G1 — the durable delegation lane's claimant pump: the
-/// realm scheduler is a SECOND declared oka component next to the
-/// daemon. These tests prove the three things the app side can prove
-/// hermetically: the pure argv grammar (the EXACT contract
+/// The supervised world — the daemon, and the executor it owns (harness
+/// ADR 0156). The WORLD arm declares ONE component, the daemon: it
+/// starts the executor (the realm scheduler and its actors) when queued
+/// work may run, so the arm asks for no scheduler entrypoint and no Dart
+/// runtime. The STANDALONE scheduler lane (`startSupervisedEcsaiScheduler`)
+/// stays for an explicit start, and these tests still prove its three
+/// things hermetically: the pure argv grammar (the EXACT contract
 /// `parseRealmSchedulerOptions` admits), the named refusals (a missing
 /// entrypoint/runtime never spawns a guess), and — through the REAL oka
 /// SDK with a fake harness checkout and a fake `dart` — the converge
@@ -24,7 +27,7 @@ void main() {
         schedulerCommand(
           dartExecutable: '/sdk/bin/dart',
           schedulerScript:
-              '/harness/pkgs/xsoulspace_agentic_afm/bin/realm_scheduler.dart',
+              '/harness/pkgs/xsoulspace_agentic_host/bin/afm_realm_scheduler.dart',
           storePath: '/world/coordination',
           schedulerId: 'lastanswer',
           maxActors: 2,
@@ -32,7 +35,7 @@ void main() {
         [
           '/sdk/bin/dart',
           'run',
-          '/harness/pkgs/xsoulspace_agentic_afm/bin/realm_scheduler.dart',
+          '/harness/pkgs/xsoulspace_agentic_host/bin/afm_realm_scheduler.dart',
           '--store',
           '/world/coordination',
           '--scheduler-id',
@@ -46,7 +49,7 @@ void main() {
     test('the entrypoint and store paths join the known layout', () {
       expect(
         schedulerEntrypointPath('/h'),
-        '/h/pkgs/xsoulspace_agentic_afm/bin/realm_scheduler.dart',
+        '/h/pkgs/xsoulspace_agentic_host/bin/afm_realm_scheduler.dart',
       );
       expect(realmStorePath('/w'), '/w/coordination');
     });
@@ -64,21 +67,19 @@ void main() {
       expect(wrapped[2], endsWith(">> '/tmp/sched.log' 2>&1"));
     });
 
-    test('the world declares both components, stops scheduler-first', () {
-      expect(supervisedWorldComponentIds, [
-        'ecsai-daemon',
-        'ecsai-scheduler',
-      ]);
-      // The stop order is the helper law stopSupervisedWorld follows:
-      // stop stops spawning BEFORE the world's owner goes away.
+    test('the world declares the daemon only; the stop ladder keeps its '
+        'order', () {
+      // Harness ADR 0156: the executor is the daemon's own child, never
+      // a declared component of the arm.
+      expect(supervisedWorldComponentIds, ['ecsai-daemon']);
+      // The stop order: a standalone scheduler RECORD (an explicit
+      // start) stops FIRST — stop stops spawning before the world's
+      // owner goes away — then the daemon, the arm's one component.
       expect(supervisedWorldStopOrder, [
         'ecsai-scheduler',
         'ecsai-daemon',
       ]);
-      expect(
-        supervisedWorldStopOrder.reversed.toList(),
-        supervisedWorldComponentIds,
-      );
+      expect(supervisedWorldStopOrder.last, supervisedWorldComponentIds.single);
     });
   });
 
@@ -111,19 +112,34 @@ void main() {
       );
     });
 
-    test('the world arm refuses whole, naming both components', () async {
+    test('the world arm asks for no scheduler entrypoint', () async {
+      // No harness root and no Dart runtime: before harness ADR 0156
+      // that refused the WHOLE arm (`scheduler_entrypoint_absent`). The
+      // arm converges the daemon alone, so nothing of the scheduler's
+      // can refuse it — and this checkout carries no scheduler script.
+      final temp = Directory.systemTemp.createTempSync('world_arm_');
+      addTearDown(() => temp.deleteSync(recursive: true));
+      final workspace = '${temp.path}/worlds/local';
+      Directory(workspace).createSync(recursive: true);
+      final registry = MachineRegistry(root: '${temp.path}/oka');
+
       final report = await startSupervisedWorld(
         daemonExecutablePath: '/nonexistent/ecsai_daemon.exe',
+        debugWorkspace: workspace,
+        debugRegistry: registry,
+        readinessBudget: const Duration(milliseconds: 300),
       );
 
-      expect(report['ok'], isFalse);
-      expect(report['bounce'], 'scheduler_entrypoint_absent');
-      expect(report['components'], [
-        'ecsai-daemon',
-        'ecsai-scheduler',
-      ]);
-      // Both-or-neither: the refusal happened before ANY spawn.
-      expect(report.containsKey('started'), isFalse);
+      // The machine's own daemon may be live (`alreadyRunning`) or not
+      // (the nonexistent artifact fails its start): BOTH answers name
+      // the one declared component and never a scheduler. (The stop
+      // ladder is deliberately NOT exercised here: with no supervisor
+      // record it falls back to the machine's live daemon pid.)
+      expect(report['components'], ['ecsai-daemon']);
+      expect(report.containsKey('scheduler'), isFalse);
+      expect(report['bounce'], isNot('scheduler_entrypoint_absent'));
+      expect(report['daemon'], isA<Map<void, void>>());
+      expect(report['workspace'], workspace);
     });
   });
 
@@ -146,15 +162,15 @@ void main() {
       Directory('$workspace/coordination').createSync(recursive: true);
       harnessRoot = '${temp.path}/harness';
       Directory(
-        '$harnessRoot/pkgs/xsoulspace_agentic_afm/bin',
+        '$harnessRoot/pkgs/xsoulspace_agentic_host/bin',
       ).createSync(recursive: true);
       // The fake checkout carries both scripts the real scheduler needs
       // (the actor script is its sibling — the resolve-by-sibling law).
       File(
-        '$harnessRoot/pkgs/xsoulspace_agentic_afm/bin/realm_scheduler.dart',
+        '$harnessRoot/pkgs/xsoulspace_agentic_host/bin/afm_realm_scheduler.dart',
       ).writeAsStringSync('// fake entrypoint for the hermetic converge\n');
       File(
-        '$harnessRoot/pkgs/xsoulspace_agentic_afm/bin/realm_actor.dart',
+        '$harnessRoot/pkgs/xsoulspace_agentic_host/bin/afm_realm_actor.dart',
       ).writeAsStringSync('// fake actor for the hermetic converge\n');
       registry = MachineRegistry(root: '${temp.path}/oka');
       // The fake `dart`: records the argv it was spawned with, then

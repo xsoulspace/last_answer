@@ -1614,6 +1614,27 @@ class SEn extends S {
   String get actorsDiscardChanges => 'Discard changes';
 
   @override
+  String get actorsRevert => 'Revert';
+
+  @override
+  String get actorsIdentitySection => 'Identity';
+
+  @override
+  String get actorInfoDetails => 'Details';
+
+  @override
+  String get modelsColModel => 'Model';
+
+  @override
+  String get modelsColProvider => 'Provider';
+
+  @override
+  String get modelsColBrain => 'Brain';
+
+  @override
+  String get modelsColState => 'State';
+
+  @override
   String get actorsPersonaLabel => 'Persona prompt';
 
   @override
@@ -1699,24 +1720,24 @@ class SEn extends S {
   String get railViewSwitchTooltip => 'Switch view';
 
   @override
-  String get statusEdgeWorldLive => 'world live';
+  String get statusEdgeWorldLive => 'Agents ready';
 
   @override
-  String get statusEdgeWorldLiveStale => 'world live · binary stale';
+  String get statusEdgeWorldLiveStale => 'Agents ready · update needed';
 
   @override
-  String get statusEdgeWorldDown => 'world down';
+  String get statusEdgeWorldDown => 'Agents off';
 
   @override
-  String get statusEdgeWorldArming => 'world arming…';
+  String get statusEdgeWorldArming => 'Starting agents…';
 
   @override
   String statusEdgeArmFailed(Object reason) {
-    return 'arm failed · $reason';
+    return 'Couldn\'t start agents · $reason';
   }
 
   @override
-  String get statusEdgeArm => 'Arm';
+  String get statusEdgeArm => 'Turn on';
 
   @override
   String get statusEdgeNoPalette => 'no palette declared';
@@ -1757,10 +1778,10 @@ class SEn extends S {
   }
 
   @override
-  String get edgeArmWorld => 'Arm world';
+  String get edgeArmWorld => 'Turn on agents';
 
   @override
-  String get edgeArming => 'Arming…';
+  String get edgeArming => 'Starting…';
 
   @override
   String get edgeStopWorld => 'Stop';
@@ -1790,13 +1811,14 @@ class SEn extends S {
   String get inboxAllow => 'Allow';
 
   @override
-  String get inboxWorldDown => 'The ecsai world is not running';
+  String get inboxWorldDown =>
+      'Agents are off. Turn them on when you want to delegate work.';
 
   @override
-  String get inboxWorldArming => 'Arming the world…';
+  String get inboxWorldArming => 'Starting agents…';
 
   @override
-  String get inboxWorldArmFailed => 'Arm failed';
+  String get inboxWorldArmFailed => 'Couldn\'t start agents';
 
   @override
   String get viewModelsTitle => 'Models';
@@ -1858,16 +1880,16 @@ class SEn extends S {
   }
 
   @override
-  String get modelsDaemonLive => 'daemon live';
+  String get modelsDaemonLive => 'Local helper running';
 
   @override
-  String get modelsDaemonDown => 'daemon down';
+  String get modelsDaemonDown => 'Local helper stopped';
 
   @override
-  String get modelsSchedulerLive => 'scheduler live';
+  String get modelsExecutorLive => 'executor live';
 
   @override
-  String get modelsSchedulerDown => 'scheduler down';
+  String get modelsExecutorIdle => 'executor not running';
 
   @override
   String get modelsTelemetry => 'Recent dispatches';
@@ -2386,7 +2408,7 @@ class SEn extends S {
 
   @override
   String get inboxQueuedReason =>
-      'queued - waiting for a scheduler: arm the world';
+      'queued — agents are off; turn them on and a worker starts on demand';
 
   @override
   String get inboxTaskDetail => 'Task detail';
@@ -2819,4 +2841,200 @@ class SEn extends S {
 
   @override
   String get actorInfoNowSection => 'Now';
+
+  @override
+  String get viewWorkTitle => 'Work';
+
+  @override
+  String get workEmpty =>
+      'No work items yet. Create an idea, a goal or a task to begin.';
+
+  @override
+  String get workNewItem => 'New item';
+
+  @override
+  String get workFilterOpen => 'Open';
+
+  @override
+  String get workFilterAll => 'All';
+
+  @override
+  String get workKindIdea => 'Idea';
+
+  @override
+  String get workKindGoal => 'Goal';
+
+  @override
+  String get workKindTask => 'Task';
+
+  @override
+  String get workSectionItems => 'Work items';
+
+  @override
+  String get workSectionQueue => 'Queue';
+
+  @override
+  String get workSectionPlans => 'Plans';
+
+  @override
+  String workHealth(Object running, Object queued, Object waiting) {
+    return '$running running · $queued queued · $waiting waiting on you';
+  }
+
+  @override
+  String statusEdgeQueue(Object running, Object queued, Object waiting) {
+    return '$running run · $queued queued · $waiting yours';
+  }
+
+  @override
+  String get workNewTitle => 'Title (one line, optional)';
+
+  @override
+  String get workNewBody => 'What is the work?';
+
+  @override
+  String get workNewDefinition => 'Definition of done (optional)';
+
+  @override
+  String get workNewCreate => 'Create';
+
+  @override
+  String get workNewDelegate => 'Delegate';
+
+  @override
+  String get workNewDelegateHint =>
+      'Delegate instead: an actor runs it under the resident daemon.';
+
+  @override
+  String get workItemPost => 'Post';
+
+  @override
+  String get workItemGuide => 'Guide';
+
+  @override
+  String get workItemContributeHint =>
+      'Add a contribution: any reader may post.';
+
+  @override
+  String get workItemStatus => 'Set status';
+
+  @override
+  String get workItemStatusReason => 'Reason (optional)';
+
+  @override
+  String get workItemAccept => 'Accept';
+
+  @override
+  String get workItemReject => 'Reject';
+
+  @override
+  String get workItemVerdictNote => 'Review note (optional)';
+
+  @override
+  String get workItemCancel => 'Cancel the work';
+
+  @override
+  String get workItemRetry => 'Run again';
+
+  @override
+  String get workItemConfirmEffect => 'Confirm the effect';
+
+  @override
+  String get workItemDiscardRetry => 'Discard and retry';
+
+  @override
+  String get workItemAttempts => 'Attempts';
+
+  @override
+  String get workItemConversation => 'Conversation';
+
+  @override
+  String get workItemNoBeats => 'No beats yet.';
+
+  @override
+  String get workItemLinks => 'Links';
+
+  @override
+  String get workItemNotRunning => 'Not running';
+
+  @override
+  String get workItemBlockedOn => 'blocked on';
+
+  @override
+  String get workItemSupersededBy => 'superseded by';
+
+  @override
+  String get workItemParent => 'parent';
+
+  @override
+  String get workItemChildren => 'children';
+
+  @override
+  String get workItemSuccessor => 'Successor item id (for superseded)';
+
+  @override
+  String get workItemGuideHint =>
+      'Steer the executing cast: the creator channel.';
+
+  @override
+  String get workFilterNeedsMe => 'Needs me';
+
+  @override
+  String get workColumnOpen => 'Open';
+
+  @override
+  String get workColumnProgress => 'In progress';
+
+  @override
+  String get workColumnBlocked => 'Blocked';
+
+  @override
+  String get workColumnDone => 'Done';
+
+  @override
+  String get workLegacyRecord => 'run record';
+
+  @override
+  String get workNewTrackOnly => 'Track only — don\'t run';
+
+  @override
+  String get workNewTrackHint => 'Tracked only: no actor will run this task.';
+
+  @override
+  String get workNewRunHint =>
+      'An actor runs this task under the resident daemon.';
+
+  @override
+  String get statusEdgeWork => 'work';
+
+  @override
+  String get agentsConsentTitle => 'Turn on agents?';
+
+  @override
+  String get agentsConsentBody =>
+      'A local helper can read and change the files you allow. It starts only when you agree.';
+
+  @override
+  String get agentsConsentAllow => 'Turn on';
+
+  @override
+  String get agentsConsentNotNow => 'Not now';
+
+  @override
+  String get agentsModeTitle => 'Agent startup';
+
+  @override
+  String get agentsModeWhenNeeded => 'When needed';
+
+  @override
+  String get agentsModeAlways => 'Always on';
+
+  @override
+  String get agentsModeOff => 'Off';
+
+  @override
+  String get agentsUnavailableHere => 'Agents are unavailable here';
+
+  @override
+  String get agentsLocalHelper => 'Local helper';
 }

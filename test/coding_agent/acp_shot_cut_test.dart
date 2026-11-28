@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:lastanswer/data_agents/acp/acp_shot_cut.dart';
+import 'package:xsoulspace_agentic_harness/xsoulspace_agentic_harness.dart';
 import 'package:lastanswer/data_agents/acp/acp_shot_session.dart';
 
 AcpShotBeat _beat(

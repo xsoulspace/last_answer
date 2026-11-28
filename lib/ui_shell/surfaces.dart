@@ -39,10 +39,6 @@ import 'package:lastanswer/data_journal/realm_chat_service.dart';
 import 'package:lastanswer/data_journal/world_state_service.dart';
 import 'package:lastanswer/ecs_plugins/conversation/conversation_spaces.dart';
 import 'package:lastanswer/ui_automations/ui_automations.dart';
-import 'package:lastanswer/ui_boards/board_view.dart';
-import 'package:lastanswer/ui_boards/delegation.dart';
-import 'package:lastanswer/ui_boards/mesh_task_doc_link.dart';
-import 'package:lastanswer/ui_boards/realm_task_board.dart';
 import 'package:lastanswer/ui_browser/browser_strings.dart';
 import 'package:lastanswer/ui_browser/workspace_browser.dart';
 import 'package:lastanswer/ui_chat/world_chat_surface.dart';
@@ -56,6 +52,7 @@ import 'package:lastanswer/ui_shell/shell_theme.dart';
 import 'package:lastanswer/ui_shell/view_documents.dart';
 import 'package:lastanswer/ui_shell/view_people.dart';
 import 'package:lastanswer/ui_shell/view_threads.dart';
+import 'package:lastanswer/ui_work/ui_work.dart';
 import 'package:lastanswer/ui_workspaces/workspace_files_tab.dart';
 import 'package:lastanswer/ui_workspaces/workspace_notifier.dart';
 
@@ -111,6 +108,12 @@ const String kThreadsSurfaceId = 'threads';
 /// The boards view's surface id — plans, decomposition and delegation
 /// rows on the ecsly_boards substrate (the boards program, stage 4).
 const String kBoardsSurfaceId = 'boards';
+
+/// The Work surface's id (harness ADR 0154/0155/0156; LA's work-items
+/// plan, phase 5): the ONE Work screen — work items, the queue board
+/// and the planning cards behind one tab. An item's own tab is
+/// `work:<itemId>` ([workItemSurfaceId]), not a static registry id.
+const String kWorkSurfaceId = 'work';
 
 /// The Models surface's id (phase 1d): the dynamic palette read model —
 /// rungs × health × ladder × telemetry, the daemon's arm controls and
@@ -258,7 +261,51 @@ String kindOfSurfaceId(final String surfaceId) {
   if (isConversationSurfaceId(surfaceId)) return kConversationsSurfaceId;
   if (isDocumentSurfaceId(surfaceId)) return kDocumentsSurfaceId;
   if (isBrowserSurfaceId(surfaceId)) return kBrowserSurfaceId;
+  // An item's tab is a Work tab (the documents/`doc:` precedent).
+  if (isWorkItemSurfaceId(surfaceId)) return kWorkSurfaceId;
   return surfaceId;
+}
+
+/// Whether [surfaceId] stands for a WORK-ITEM tab: one idea, goal or
+/// task's own surface (`work:<itemId>`). An item is not a conversation —
+/// its thread is reached with its record, never as a room.
+bool isWorkItemSurfaceId(final String surfaceId) =>
+    surfaceId.startsWith('work:');
+
+/// The spec for a `work:<itemId>` tab — the [actorSurfaceSpec] shape:
+/// the title reads the item's own headline off the journal projection
+/// (falling back to the raw id — honest absence, never a blank tab),
+/// the body is the item's surface over the live read model. [world] is
+/// the read model (null renders the surface's honest note);
+/// [onOpenItem] routes a link to another item's tab and [onTapActor] an
+/// addressee to the actor's info tab — the shell's routing, never the
+/// surface's own.
+SurfaceSpec? workItemSurfaceSpec(
+  final String surfaceId, {
+  required final WorldStateService? world,
+  final ValueChanged<String>? onOpenItem,
+  final ValueChanged<String>? onTapActor,
+}) {
+  if (!isWorkItemSurfaceId(surfaceId)) return null;
+  final itemId = surfaceId.substring('work:'.length);
+  String? headline;
+  for (final item in world?.workItems ?? const <WorkItemRow>[]) {
+    if (item.itemId == itemId) {
+      headline = workItemHeadline(item);
+      break;
+    }
+  }
+  return SurfaceSpec(
+    id: surfaceId,
+    title: headline ?? itemId,
+    builder: (final _) => WorkItemSurface(
+      world: world,
+      itemId: itemId,
+      onTapItem: onOpenItem,
+      onTapActor: onTapActor,
+    ),
+    icon: Icons.track_changes,
+  );
 }
 
 /// The spec for a `doc:<id>` tab: the registry's projection of the
@@ -461,41 +508,20 @@ SurfaceRegistry buildShellSurfaces(
     },
     icon: Icons.account_tree_outlined,
   ),
+  // `boards` is RETIRED BY ABSORPTION (LA ADR 0040): the id keeps
+  // resolving, to the same Work view, so a persisted layout never
+  // breaks. It is no longer offered in the picker.
   kBoardsSurfaceId: SurfaceSpec(
     id: kBoardsSurfaceId,
-    // The boards program's product face (plans, decomposition,
-    // delegation rows on one substrate); the view is key-contracted
-    // (board.*).
-    title: context.l10n.viewBoardsTitle,
-    builder: (final tabContext) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // ADR 0039 stage 1 — the realm coordination board: the durable
-        // task queue rendered in canonical lanes over the journal
-        // projection (the honest "feed is unwired" banner is gone —
-        // the queue IS on this board now, filters included).
-        RealmTaskBoard(world: tabContext.read<WorldStateService?>()),
-        Expanded(
-          child: BoardView(
-            // The mesh-synced controller when the mesh seams are
-            // attached; otherwise the view owns a session-local one.
-            controller: tabContext
-                .read<StorageBackendsNotifier?>()
-                ?.planningController,
-            world: tabContext.read<WorldStateService?>(),
-            // ADR 0039 stage 4 — dispatch is an op: the card proposes,
-            // the app's own seat admits. Refusals render in words.
-            delegate: (final title) => _delegateBoardCard(tabContext, title),
-          ),
-        ),
-        // Phase 3c — the mesh task rows settle HERE, beside the cards
-        // they belong to (redesign §2.2.4), not only in Settings.
-        _MeshTasksSection(
-          backends: tabContext.read<StorageBackendsNotifier?>(),
-        ),
-      ],
-    ),
+    title: context.l10n.viewWorkTitle,
+    builder: _workView,
     icon: Icons.view_kanban_outlined,
+  ),
+  kWorkSurfaceId: SurfaceSpec(
+    id: kWorkSurfaceId,
+    title: context.l10n.viewWorkTitle,
+    builder: _workView,
+    icon: Icons.checklist_outlined,
   ),
   kModelsSurfaceId: SurfaceSpec(
     id: kModelsSurfaceId,
@@ -584,7 +610,7 @@ final class _TerminalViewEmbed extends StatelessWidget {
                   variant: LaButtonVariant.ghost,
                   onPressed: world!.armState == WorldArmState.arming
                       ? null
-                      : () => unawaited(world!.armWorld()),
+                      : () => unawaited(world!.requestAgents()),
                   label: world!.armState == WorldArmState.arming
                       ? l10n.edgeArming
                       : l10n.edgeArmWorld,
@@ -598,96 +624,43 @@ final class _TerminalViewEmbed extends StatelessWidget {
   }
 }
 
-/// The mesh task board's rows as settle data beside the planning cards
-/// (phase 3c): status, the sentence, the verdict word. Absent mesh =
-/// absent section — the board only exists once a replica is live.
-final class _MeshTasksSection extends StatelessWidget {
-  const _MeshTasksSection({required this.backends});
-
-  final StorageBackendsNotifier? backends;
-
-  @override
-  Widget build(final BuildContext context) {
-    final records = backends?.taskBoard?.allRecords ?? const [];
-    if (records.isEmpty) return const SizedBox.shrink();
-    final la = context.la;
-    return Container(
-      key: const ValueKey('boards.meshTasks'),
-      constraints: const BoxConstraints(maxHeight: 180),
-      decoration: BoxDecoration(
-        border: Border(top: BorderSide(color: la.rule)),
-      ),
-      child: ListView(
-        shrinkWrap: true,
-        padding: const EdgeInsets.symmetric(vertical: 6),
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 2, 14, 4),
-            child: Text(
-              context.l10n.boardsMeshTasks,
-              style: shellSectionLabel(context),
-            ),
-          ),
-          for (final record in records.take(8))
-            Container(
-              key: ValueKey('boards.mesh.${record.taskId}'),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
-              child: Row(
-                children: [
-                  Text(
-                    '[${record.status}]',
-                    style: LaTokens.mono(10, la.inkQuiet),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      record.task,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.laUi.micro,
-                    ),
-                  ),
-                  if (record.verdict case final verdict?)
-                    Text(
-                      '${verdict['status'] ?? ''}',
-                      style: LaTokens.mono(10, la.inkMuted),
-                    ),
-                  // ADR 0039 stage 4 — the ACP session link: the doc
-                  // whose bridge served the turn, one tap away.
-                  MeshTaskDocLink(
-                    verdict: record.verdict,
-                    onOpen: (final docId) {
-                      final scope = ViewScope.of(context);
-                      if (scope == null) return;
-                      scope.onChanged(scope.layout.showView('doc:$docId'));
-                    },
-                  ),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
+/// The Work view (LA ADR 0040): one screen, a view of the harness.
+/// A hermetic shell without the world service keeps the honest quiet
+/// note. An item's tab opens through the shell's ONE router (a view
+/// tab: docked layouts split it right, like `actor:`); null outside a
+/// shell scope opens nothing.
+Widget _workView(final BuildContext tabContext) {
+  final world = tabContext.read<WorldStateService?>();
+  if (world == null) {
+    return _QuietViewNote(text: tabContext.l10n.boardsNoWorld);
   }
+  return WorkView(
+    world: world,
+    onOpenItem: (final itemId) => ViewScope.of(
+      tabContext,
+    )?.onOpenConversation?.call(workItemSurfaceId(itemId)),
+    // A task runs through the app's own seat, never in-process.
+    run: (final draft) => _runThroughSeat(tabContext, draft),
+  );
 }
 
-/// The boards tab's delegation seam (ADR 0039 stage 4): one planning
-/// card, admitted as realm work through the app's OWN harness seat
+/// The Work screen's seat lane: a runnable TASK, admitted as realm
+/// work through the app's OWN harness seat
 /// (`SupervisorService.resolveAgentClient` — no new world, no new
-/// identity). The answer is honest on both sides: the admitted task
+/// identity). The answer is honest on both sides: the admitted item
 /// id, or the exact refusal in words — a bounce is data, never a
-/// silent null, and the board never claims a delegation the world did
-/// not admit.
-Future<BoardDelegationResult> _delegateBoardCard(
+/// silent null, and the screen never claims work the world did not
+/// admit.
+Future<WorkAdmission> _runThroughSeat(
   final BuildContext context,
-  final String title,
+  final WorkDraft draft,
 ) async {
   final project = context.read<OpenedProjectNotifier?>()?.value.value;
   final worldId = SupervisorService.authorizedWorldId(project);
   if (worldId == null || worldId.isEmpty) {
-    return const BoardDelegationResult.refused(
-      'no world is bound to the open project — delegating needs a world '
-      'that serves a seat',
+    return const WorkAdmission.refused(
+      'no world is bound to the open project — running a task needs a '
+      'world that serves a seat',
     );
   }
   try {
@@ -696,17 +669,19 @@ Future<BoardDelegationResult> _delegateBoardCard(
     );
     final client = resolution.client;
     if (client == null) {
-      return BoardDelegationResult.refused(
+      return WorkAdmission.refused(
         resolution.refusal ?? 'the world serves no seat channel',
       );
     }
     final receipt = await client.admit(
-      task: title,
-      requestId: 'board-card-${DateTime.now().microsecondsSinceEpoch}',
+      task: draft.body,
+      requestId: 'work-item-${DateTime.now().microsecondsSinceEpoch}',
+      title: draft.title,
+      definitionOfDone: draft.definitionOfDone,
     );
-    return BoardDelegationResult.admitted(receipt.taskId);
+    return WorkAdmission.admitted(receipt.taskId);
   } on Object catch (error) {
-    return BoardDelegationResult.refused('$error');
+    return WorkAdmission.refused('$error');
   }
 }
 

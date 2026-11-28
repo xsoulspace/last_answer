@@ -73,11 +73,16 @@ void main() {
     await pump(humanId);
     await _drain(tester);
     expect(find.byKey(const ValueKey('actor.info.human')), findsOneWidget);
-    expect(find.text('Human'), findsWidgets);
-    expect(find.byKey(const ValueKey('actor.info.avatar')), findsOneWidget);
+    // The device human's name is the account — no editor, and never a
+    // second read-only name projection in this surface.
+    expect(find.byKey(const ValueKey(actorEditorNameKey)), findsNothing);
+    expect(find.byKey(const ValueKey('actor.info.avatar')), findsNothing);
     expect(find.byKey(const ValueKey(actorEditorPersonaKey)), findsNothing);
     expect(find.byKey(const ValueKey(actorEditorBrainKey)), findsNothing);
-    expect(find.byKey(const ValueKey('actor.info.save')), findsNothing);
+    expect(
+      find.byKey(ValueKey('actor.avatar.trigger.$humanId')),
+      findsOneWidget,
+    );
     expect(find.text('reasoning level'), findsNothing);
     expect(find.text('Persona prompt'), findsNothing);
 
@@ -86,7 +91,10 @@ void main() {
     expect(find.byKey(const ValueKey('actor.info.human')), findsNothing);
     expect(find.byKey(const ValueKey(actorEditorPersonaKey)), findsOneWidget);
     expect(find.byKey(const ValueKey(actorEditorBrainKey)), findsOneWidget);
-    expect(find.byKey(const ValueKey('actor.info.save')), findsOneWidget);
+    expect(
+      find.byKey(ValueKey('actor.avatar.trigger.$modelId')),
+      findsOneWidget,
+    );
     expect(
       tester
           .widget<LaField>(find.byKey(const ValueKey(actorEditorNameKey)))

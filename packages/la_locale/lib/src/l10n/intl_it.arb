@@ -525,6 +525,13 @@
   "actorsEditTooltip": "Modifica attore",
   "actorsSaveChanges": "Salva modifiche",
   "actorsDiscardChanges": "Scarta modifiche",
+  "actorsRevert": "Ripristina",
+  "actorsIdentitySection": "Identità",
+  "actorInfoDetails": "Dettagli",
+  "modelsColModel": "Modello",
+  "modelsColProvider": "Provider",
+  "modelsColBrain": "Cervello",
+  "modelsColState": "Stato",
   "actorsPersonaLabel": "Prompt della persona",
   "actorsPersonaHint": "Inviato verbatim come prompt di sistema quando l'attore parla; vuoto = sintetizzato da nome e ruolo.",
   "actorsTemperatureLabel": "Temperatura",
@@ -553,12 +560,12 @@
   "unknownSurfaceTitle": "Superficie sconosciuta",
   "railViews": "Viste",
   "railViewSwitchTooltip": "Cambia vista",
-  "statusEdgeWorldLive": "mondo attivo",
-  "statusEdgeWorldLiveStale": "mondo attivo · binario obsoleto",
-  "statusEdgeWorldDown": "mondo fermo",
-  "statusEdgeWorldArming": "avvio del mondo…",
-  "statusEdgeArmFailed": "avvio fallito · {reason}",
-  "statusEdgeArm": "Avvia",
+  "statusEdgeWorldLive": "Agenti pronti",
+  "statusEdgeWorldLiveStale": "Agenti pronti · aggiornamento richiesto",
+  "statusEdgeWorldDown": "Agenti disattivati",
+  "statusEdgeWorldArming": "Avvio degli agenti…",
+  "statusEdgeArmFailed": "Impossibile avviare gli agenti · {reason}",
+  "statusEdgeArm": "Attiva",
   "statusEdgeNoPalette": "nessuna palette dichiarata",
   "statusEdgePaletteRefused": "palette rifiutata",
   "statusEdgePrimary": "primario {rung}",
@@ -569,7 +576,7 @@
   "statusEdgeMeshJoining": "mesh in connessione",
   "statusEdgeAttention": "attenzione: {count}",
   "statusEdgeAttentionWaiting": "attenzione: {permissions} permessi, {running} in corso",
-  "edgeArmWorld": "Avvia il mondo",
+  "edgeArmWorld": "Attiva gli agenti",
   "edgeArming": "Avvio…",
   "edgeStopWorld": "Ferma",
   "edgeRestartWorld": "Riavvia",
@@ -580,9 +587,9 @@
   "inboxEmpty": "Nessuna decisione in attesa",
   "inboxDeny": "Nega",
   "inboxAllow": "Consenti",
-  "inboxWorldDown": "Il mondo ecsai non è in esecuzione",
-  "inboxWorldArming": "Avvio del mondo…",
-  "inboxWorldArmFailed": "Avvio fallito",
+  "inboxWorldDown": "Gli agenti sono disattivati. Attivali quando vuoi delegare un lavoro.",
+  "inboxWorldArming": "Avvio degli agenti…",
+  "inboxWorldArmFailed": "Impossibile avviare gli agenti",
   "viewModelsTitle": "Modelli",
   "viewLensTitle": "Lente",
   "modelsNoPalette": "Nessun modello dichiarato per questo mondo",
@@ -600,11 +607,11 @@
   "modelsSystemLanesHint": "Le decisioni rapide del mondo — lasciale stare",
   "modelsActorsMore": "+{count} altri",
   "modelsEscalatedTo": "bloccato → provato {model}",
-  "modelsDaemonLive": "daemon attivo",
-  "modelsDaemonDown": "daemon fermo",
+  "modelsDaemonLive": "Helper locale in esecuzione",
+  "modelsDaemonDown": "Helper locale fermo",
   "modelsDaemonStale": "binario obsoleto",
-  "modelsSchedulerLive": "scheduler attivo",
-  "modelsSchedulerDown": "scheduler fermo",
+  "modelsExecutorLive": "esecutore attivo",
+  "modelsExecutorIdle": "esecutore non attivo",
   "modelsEditPalette": "Modifica palette",
   "modelsValidate": "Valida",
   "modelsSave": "Salva",
@@ -1069,7 +1076,7 @@
   "@actorsHumanNameAutomatic": {
     "description": "Device human profile: the name is the account, not an actor field."
   },
-  "inboxQueuedReason": "in coda - in attesa di uno scheduler: arma il world",
+  "inboxQueuedReason": "in coda — agenti disattivati; attivali e un lavoratore si avvia su richiesta",
   "@inboxQueuedReason": {
     "description": "Wave N5 2026-11-16 (task honesty: detail, cancel, queued reason)."
   },
@@ -1578,5 +1585,236 @@
   "actorsStatusIdle": "in pausa",
   "actorsStatusFailed": "in errore",
   "roomsFilterHint": "Filtra",
-  "actorInfoNowSection": "Adesso"
+  "actorInfoNowSection": "Adesso",
+  "viewWorkTitle": "Lavoro",
+  "@viewWorkTitle": {
+    "description": "The Work surface tab title: work items, the queue and the plans on one screen."
+  },
+  "workEmpty": "Ancora nessun elemento di lavoro. Crea una idea, un obiettivo o un compito per iniziare.",
+  "@workEmpty": {
+    "description": "Work surface: the items list empty state."
+  },
+  "workNewItem": "Nuovo elemento",
+  "@workNewItem": {
+    "description": "Work surface: opens the new item sheet."
+  },
+  "workFilterOpen": "Aperti",
+  "@workFilterOpen": {
+    "description": "Work surface: the items filter showing open items only."
+  },
+  "workFilterAll": "Tutti",
+  "@workFilterAll": {
+    "description": "Work surface: the items filter showing every item."
+  },
+  "workKindIdea": "Idea",
+  "@workKindIdea": {
+    "description": "Work surface: the idea item kind."
+  },
+  "workKindGoal": "Obiettivo",
+  "@workKindGoal": {
+    "description": "Work surface: the goal item kind."
+  },
+  "workKindTask": "Compito",
+  "@workKindTask": {
+    "description": "Work surface: the task item kind."
+  },
+  "workSectionItems": "Elementi di lavoro",
+  "@workSectionItems": {
+    "description": "Work surface: the items section label."
+  },
+  "workSectionQueue": "Coda",
+  "@workSectionQueue": {
+    "description": "Work surface: the durable queue board section label."
+  },
+  "workSectionPlans": "Piani",
+  "@workSectionPlans": {
+    "description": "Work surface: the planning cards section label."
+  },
+  "workHealth": "{running} in esecuzione · {queued} in coda · {waiting} in attesa di te",
+  "@workHealth": {
+    "description": "Work surface header: queue health (ADR 0156).",
+    "placeholders": {
+      "running": {},
+      "queued": {},
+      "waiting": {}
+    }
+  },
+  "statusEdgeQueue": "{running} attivi · {queued} in coda · {waiting} tuoi",
+  "@statusEdgeQueue": {
+    "description": "Status edge: queue health while work runs, waits or is addressed to the human.",
+    "placeholders": {
+      "running": {},
+      "queued": {},
+      "waiting": {}
+    }
+  },
+  "workNewTitle": "Titolo (una riga, facoltativo)",
+  "@workNewTitle": {
+    "description": "New item sheet: the title field placeholder."
+  },
+  "workNewBody": "Qual è il lavoro?",
+  "@workNewBody": {
+    "description": "New item sheet: the body field placeholder."
+  },
+  "workNewDefinition": "Criterio di completamento (facoltativo)",
+  "@workNewDefinition": {
+    "description": "New item sheet: the definition-of-done field placeholder."
+  },
+  "workNewCreate": "Crea",
+  "@workNewCreate": {
+    "description": "New item sheet: the create action."
+  },
+  "workNewDelegate": "Delega",
+  "@workNewDelegate": {
+    "description": "New item sheet: delegate a task so an actor runs it under the resident daemon."
+  },
+  "workNewDelegateHint": "In alternativa delega: un attore lo esegue sotto il demone residente.",
+  "@workNewDelegateHint": {
+    "description": "New item sheet: what the delegate action does."
+  },
+  "workItemPost": "Pubblica",
+  "@workItemPost": {
+    "description": "Item surface: post a contribution."
+  },
+  "workItemGuide": "Guida",
+  "@workItemGuide": {
+    "description": "Item surface: steer the executing cast (the creator channel)."
+  },
+  "workItemContributeHint": "Aggiungi un contributo: può scrivere chiunque lo legga.",
+  "@workItemContributeHint": {
+    "description": "Item surface: the contribution field placeholder."
+  },
+  "workItemStatus": "Imposta stato",
+  "@workItemStatus": {
+    "description": "Item surface: apply the chosen status."
+  },
+  "workItemStatusReason": "Motivo (facoltativo)",
+  "@workItemStatusReason": {
+    "description": "Item surface: the status reason field placeholder."
+  },
+  "workItemAccept": "Accetta",
+  "@workItemAccept": {
+    "description": "Item surface: a review verdict that accepts the work."
+  },
+  "workItemReject": "Rifiuta",
+  "@workItemReject": {
+    "description": "Item surface: a review verdict that rejects the work."
+  },
+  "workItemVerdictNote": "Nota di revisione (facoltativo)",
+  "@workItemVerdictNote": {
+    "description": "Item surface: the review verdict note field placeholder."
+  },
+  "workItemCancel": "Annulla il lavoro",
+  "@workItemCancel": {
+    "description": "Item surface: the creator withdraws the work."
+  },
+  "workItemRetry": "Esegui di nuovo",
+  "@workItemRetry": {
+    "description": "Item surface: a new attempt on the item."
+  },
+  "workItemConfirmEffect": "Conferma l effetto",
+  "@workItemConfirmEffect": {
+    "description": "Item surface: the owner decision that an unknown attempt did take effect."
+  },
+  "workItemDiscardRetry": "Scarta e riprova",
+  "@workItemDiscardRetry": {
+    "description": "Item surface: the owner decision that an unknown attempt is discarded."
+  },
+  "workItemAttempts": "Tentativi",
+  "@workItemAttempts": {
+    "description": "Item surface: the attempts section label."
+  },
+  "workItemConversation": "Conversazione",
+  "@workItemConversation": {
+    "description": "Item surface: the conversation section label."
+  },
+  "workItemNoBeats": "Ancora nessun battito.",
+  "@workItemNoBeats": {
+    "description": "Item surface: an item thread without beats."
+  },
+  "workItemLinks": "Collegamenti",
+  "@workItemLinks": {
+    "description": "Item surface: the links section label."
+  },
+  "workItemNotRunning": "Non in esecuzione",
+  "@workItemNotRunning": {
+    "description": "Item surface: why a queued attempt is not running (ADR 0156)."
+  },
+  "workItemBlockedOn": "bloccato da",
+  "@workItemBlockedOn": {
+    "description": "Item surface: the words before what blocks a blocked item."
+  },
+  "workItemSupersededBy": "sostituito da",
+  "@workItemSupersededBy": {
+    "description": "Item surface: the words before a superseded item successor."
+  },
+  "workItemParent": "padre",
+  "@workItemParent": {
+    "description": "Item surface: the parent link label."
+  },
+  "workItemChildren": "figli",
+  "@workItemChildren": {
+    "description": "Item surface: the children link label."
+  },
+  "workItemSuccessor": "Id dell'elemento successore (per sostituito)",
+  "@workItemSuccessor": {
+    "description": "Item surface: the successor field placeholder (a superseded task names its successor)."
+  },
+  "workItemGuideHint": "Guida gli attori in esecuzione: il canale del creatore.",
+  "workFilterNeedsMe": "Serve a me",
+  "workColumnOpen": "Aperto",
+  "workColumnProgress": "In corso",
+  "workColumnBlocked": "Bloccato",
+  "workColumnDone": "Fatto",
+  "workLegacyRecord": "record di esecuzione",
+  "workNewTrackOnly": "Solo tracciare — non eseguire",
+  "workNewTrackHint": "Solo tracciato: nessun attore eseguirà questo compito.",
+  "workNewRunHint": "Un attore esegue questo compito sotto il demone residente.",
+  "@workItemGuideHint": {
+    "description": "Item surface: what the guide button does (harness ADR 0154 section 3)."
+  },
+  "statusEdgeWork": "lavoro",
+  "@statusEdgeWork": {
+    "description": "Status edge: the queue health segment semantic name."
+  },
+  "agentsConsentTitle": "Attivare gli agenti?",
+  "@agentsConsentTitle": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsConsentBody": "Un helper locale può leggere e modificare i file che consenti. Si avvia solo se accetti.",
+  "@agentsConsentBody": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsConsentAllow": "Attiva",
+  "@agentsConsentAllow": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsConsentNotNow": "Non ora",
+  "@agentsConsentNotNow": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsModeTitle": "Avvio degli agenti",
+  "@agentsModeTitle": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsModeWhenNeeded": "Quando serve",
+  "@agentsModeWhenNeeded": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsModeAlways": "Sempre attivi",
+  "@agentsModeAlways": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsModeOff": "Disattivati",
+  "@agentsModeOff": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsUnavailableHere": "Gli agenti non sono disponibili qui",
+  "@agentsUnavailableHere": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsLocalHelper": "Helper locale",
+  "@agentsLocalHelper": {
+    "description": "Human words for the agents consent/startup chrome."
+  }
 }

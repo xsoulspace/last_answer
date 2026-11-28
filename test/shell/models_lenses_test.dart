@@ -122,9 +122,9 @@ void main() {
     // law: that is the default file the chain reads — the old
     // world-home walk-up is gone).
     Directory('${temp.path}/.xsoulspace').createSync(recursive: true);
-    File('${temp.path}/.xsoulspace/config.json').writeAsStringSync(
-      jsonEncode(_paletteDoc()),
-    );
+    File(
+      '${temp.path}/.xsoulspace/config.json',
+    ).writeAsStringSync(jsonEncode(_paletteDoc()));
     Directory('${temp.path}/.xsoulspace').createSync(recursive: true);
     File('${temp.path}/.xsoulspace/palette_health.json').writeAsStringSync(
       jsonEncode({
@@ -417,13 +417,177 @@ void main() {
       expect(models, hasLength(1));
       expect((models.first! as Map)['id'], 'llama-3.3-70b-versatile');
       expect((models.first! as Map)['max_tokens'], 131072);
-      expect(
-        (models.first! as Map)['capabilities'],
-        <String, Object?>{'tools': true},
-      );
+      expect((models.first! as Map)['capabilities'], <String, Object?>{
+        'tools': true,
+      });
       // The live parsed palette is untouched until an owner applies.
       expect(world.palette!.providers.containsKey('groq'), isFalse);
       expect(find.text('unsaved changes'), findsOneWidget);
+
+      await endClean(tester);
+    });
+
+    testWidgets('the edit-model form has a JSON door: the same model row '
+        'is editable verbatim, with nested capabilities intact', (
+      final tester,
+    ) async {
+      await mount(tester);
+
+      await settleTap(tester, 'models.provider.modelscope');
+      await settleTap(
+        tester,
+        'models.model.modelscope.Qwen3.8-Max-Preview.edit',
+      );
+      expect(
+        find.byKey(const ValueKey('models.form.json.toggle')),
+        findsOneWidget,
+      );
+      // The dynamic door is the default: one id field, no raw document.
+      expect(find.byKey(const ValueKey('models.form.id')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('models.form.json.field')),
+        findsNothing,
+      );
+
+      await settleTap(tester, 'models.form.json.toggle');
+      expect(
+        find.byKey(const ValueKey('models.form.json.field')),
+        findsOneWidget,
+      );
+      // In the JSON door the id lives in the document, so the separate
+      // field is gone (one fact, one place).
+      expect(find.byKey(const ValueKey('models.form.id')), findsNothing);
+      expect(
+        tester
+            .widget<LaField>(
+              find.byKey(const ValueKey('models.form.json.field')),
+            )
+            .controller!
+            .text,
+        contains('"max_tokens": 262144'),
+      );
+
+      await enter(
+        tester,
+        'models.form.json.field',
+        '{"id":"Qwen3.8-Max-Preview","max_tokens":131072,'
+            '"capabilities":{"tools":true},"custom_hint":"verbatim"}',
+      );
+      await settleTap(tester, 'models.form.confirm');
+
+      final candidate = PaletteCandidateModel.debugLastCandidate!;
+      final models =
+          ((candidate['providers']! as Map)['modelscope']! as Map)['models']!
+              as List;
+      final edited = models.whereType<Map>().single;
+      expect(edited['id'], 'Qwen3.8-Max-Preview');
+      expect(edited['max_tokens'], 131072);
+      expect(edited['capabilities'], <String, Object?>{'tools': true});
+      expect(edited['custom_hint'], 'verbatim');
+      // The cast that names this model is untouched: the JSON door
+      // replaces the model row, not the provider's ladder entries.
+      expect(
+        (candidate['cast']! as List).whereType<Map>().any(
+          (entry) => entry['model'] == 'Qwen3.8-Max-Preview',
+        ),
+        isTrue,
+      );
+
+      await endClean(tester);
+    });
+
+    testWidgets('a new provider family is DATA: the provider JSON door '
+        'round-trips protocol, headers and model aliases', (
+      final tester,
+    ) async {
+      await mount(tester);
+
+      await settleTap(tester, 'models.provider.add');
+      await settleTap(tester, 'models.form.json.toggle');
+      expect(
+        find.byKey(const ValueKey('models.form.json.field')),
+        findsOneWidget,
+      );
+      await enter(
+        tester,
+        'models.form.json.field',
+        jsonEncode(<String, Object?>{
+          'id': 'acme',
+          'transport': 'anthropic',
+          'display_name': 'Acme',
+          'headers': <String, Object?>{'X-Tenant': 'engineering'},
+          'extra_body': <String, Object?>{
+            'metadata': <String, Object?>{'source': 'last-answer'},
+          },
+          'discovery': 'none',
+          'models': <Object?>[
+            <String, Object?>{
+              'id': 'coder',
+              'model_id': 'upstream/coder-v2',
+              'capabilities': <String, Object?>{'tools': true},
+              'variants': <String, Object?>{
+                'high': <String, Object?>{'reasoning_effort': 'high'},
+              },
+            },
+          ],
+        }),
+      );
+      await settleTap(tester, 'models.form.confirm');
+
+      final candidate = PaletteCandidateModel.debugLastCandidate!;
+      final acme = (candidate['providers']! as Map)['acme']! as Map;
+      expect(acme['transport'], 'anthropic');
+      expect(acme['display_name'], 'Acme');
+      expect(acme['headers'], <String, Object?>{'X-Tenant': 'engineering'});
+      expect(acme['extra_body'], isA<Map>());
+      expect(acme['discovery'], 'none');
+      final models = acme['models']! as List;
+      final coder = models.single as Map;
+      expect(coder['model_id'], 'upstream/coder-v2');
+      expect(coder['capabilities'], <String, Object?>{'tools': true});
+      expect(coder['variants'], isA<Map>());
+
+      await endClean(tester);
+    });
+
+    testWidgets('a local provider drops the remote facts and joins the '
+        'Local models block (no second provider tree)', (final tester) async {
+      await mount(tester);
+
+      await settleTap(tester, 'models.provider.add');
+      await enter(tester, 'models.form.id', 'mylocal');
+      // A loopback Ollama URL is detected OFFLINE: the protocol picker
+      // lands on openai_compatible and discovery is carried into the
+      // candidate so a new local server works without code changes.
+      await enter(tester, 'models.form.baseUrl', 'http://127.0.0.1:11434/v1');
+      await settleTap(tester, 'models.form.confirm');
+
+      var candidate = PaletteCandidateModel.debugLastCandidate!;
+      var declared = (candidate['providers']! as Map)['mylocal']! as Map;
+      expect(declared['transport'], 'openai_compatible');
+      expect(declared['discovery'], 'ollama');
+
+      // Switch it to the local class through the JSON door: the URL and
+      // the secret env are DROPPED (the composition root binds it).
+      await settleTap(tester, 'models.provider.mylocal');
+      await settleTap(tester, 'models.provider.mylocal.edit');
+      await settleTap(tester, 'models.form.json.toggle');
+      await enter(
+        tester,
+        'models.form.json.field',
+        jsonEncode(<String, Object?>{
+          'id': 'mylocal',
+          'transport': 'local',
+          'models': <Object?>[],
+        }),
+      );
+      await settleTap(tester, 'models.form.confirm');
+
+      candidate = PaletteCandidateModel.debugLastCandidate!;
+      declared = (candidate['providers']! as Map)['mylocal']! as Map;
+      expect(declared['transport'], 'local');
+      expect(declared.containsKey('base_url'), isFalse);
+      expect(declared.containsKey('credential_env'), isFalse);
 
       await endClean(tester);
     });
@@ -454,11 +618,7 @@ void main() {
         tester,
         'models.setting.capabilities.image_generation.toggle',
       );
-      await enter(
-        tester,
-        'models.setting.add.free',
-        'capabilities.image_edit',
-      );
+      await enter(tester, 'models.setting.add.free', 'capabilities.image_edit');
       await settleTap(tester, 'models.setting.add.confirm');
       await settleTap(tester, 'models.setting.capabilities.image_edit.toggle');
       await settleTap(tester, 'models.form.confirm');
@@ -467,13 +627,13 @@ void main() {
       final models =
           ((candidate['providers']! as Map)['modelscope']! as Map)['models']!
               as List;
-      final imageModel = models
-          .whereType<Map>()
-          .singleWhere((model) => model['id'] == 'Qwen/Qwen-Image');
-      expect(
-        imageModel['capabilities'],
-        <String, Object?>{'image_generation': true, 'image_edit': true},
+      final imageModel = models.whereType<Map>().singleWhere(
+        (model) => model['id'] == 'Qwen/Qwen-Image',
       );
+      expect(imageModel['capabilities'], <String, Object?>{
+        'image_generation': true,
+        'image_edit': true,
+      });
 
       await endClean(tester);
     });
@@ -525,104 +685,91 @@ void main() {
     });
   });
 
-    testWidgets('the four class sections: a loopback provider lands in '
-        'the local-server section; a free key rides unconsumed', (
-      final tester,
-    ) async {
-      await mount(tester);
+  testWidgets('the four class sections: a loopback provider lands in '
+      'the local-server section; a free key rides unconsumed', (
+    final tester,
+  ) async {
+    await mount(tester);
 
-      // A loopback endpoint IS the ollama-class lane (the parser's own
-      // loopback allowance) — the section law sorts it there.
-      await settleTap(tester, 'models.provider.add');
-      await enter(tester, 'models.form.id', 'ollama');
-      await enter(tester, 'models.form.baseUrl', 'http://127.0.0.1:11434/v1');
-      await settleTap(tester, 'models.form.confirm');
-      // The merged surface's ladder leads; the provider sections sit
-      // below — bring the local-server one into the lazy viewport.
-      await see(tester, find.byKey(const ValueKey('models.class.localServer')));
-      expect(
-        find.byKey(const ValueKey('models.class.localServer')),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: find.byKey(const ValueKey('models.class.localServer')),
-          matching: find.text('loopback'),
-        ),
-        findsWidgets,
-      );
+    // A loopback endpoint IS the ollama-class lane (the parser's own
+    // loopback allowance) — the section law sorts it there.
+    await settleTap(tester, 'models.provider.add');
+    await enter(tester, 'models.form.id', 'ollama');
+    await enter(tester, 'models.form.baseUrl', 'http://127.0.0.1:11434/v1');
+    await settleTap(tester, 'models.form.confirm');
+    // The merged surface's ladder leads; the provider sections sit
+    // below — bring the local-server one into the lazy viewport.
+    await see(tester, find.byKey(const ValueKey('models.class.localServer')));
+    expect(
+      find.byKey(const ValueKey('models.class.localServer')),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byKey(const ValueKey('models.class.localServer')),
+        matching: find.text('loopback'),
+      ),
+      findsWidgets,
+    );
 
-      // The dynamic editor: a free key rides verbatim, marked
-      // unconsumed (declared, tolerated by the parser, read by nobody).
-      await see(tester, find.byKey(const ValueKey('models.provider.ollama')));
-      await settleTap(tester, 'models.provider.ollama');
-      await settleTap(tester, 'models.model.ollama.add');
-      await enter(tester, 'models.form.id', 'llama3');
-      await enter(tester, 'models.setting.add.free', 'num_ctx');
-      await settleTap(tester, 'models.setting.add.confirm');
-      await enter(tester, 'models.setting.num_ctx.field', '4096');
-      await settleTap(tester, 'models.form.confirm');
-      final candidate = PaletteCandidateModel.debugLastCandidate!;
-      final models =
-          ((candidate['providers']! as Map)['ollama']! as Map)['models']!
-              as List;
-      expect((models.first! as Map)['num_ctx'], 4096);
+    // The dynamic editor: a free key rides verbatim, marked
+    // unconsumed (declared, tolerated by the parser, read by nobody).
+    await see(tester, find.byKey(const ValueKey('models.provider.ollama')));
+    await settleTap(tester, 'models.provider.ollama');
+    await settleTap(tester, 'models.model.ollama.add');
+    await enter(tester, 'models.form.id', 'llama3');
+    await enter(tester, 'models.setting.add.free', 'num_ctx');
+    await settleTap(tester, 'models.setting.add.confirm');
+    await enter(tester, 'models.setting.num_ctx.field', '4096');
+    await settleTap(tester, 'models.form.confirm');
+    final candidate = PaletteCandidateModel.debugLastCandidate!;
+    final models =
+        ((candidate['providers']! as Map)['ollama']! as Map)['models']! as List;
+    expect((models.first! as Map)['num_ctx'], 4096);
 
-      await endClean(tester);
-    });
+    await endClean(tester);
+  });
 
-    testWidgets('the merged MODELS section (2026-11-19): the ladder '
-        'rows carry priority + lifecycle in ONE place — the standalone '
-        'checkpoint rows and the lane chips are folded into their '
-        'brains', (final tester) async {
-      await mount(tester);
+  testWidgets('the merged MODELS section (2026-11-19): the ladder '
+      'rows carry priority + lifecycle in ONE place — the standalone '
+      'checkpoint rows and the lane chips are folded into their '
+      'brains', (final tester) async {
+    await mount(tester);
 
-      // The merged section title + the ladder's one-line explanation.
-      expect(find.text('Models'), findsOneWidget);
-      expect(find.textContaining('Tried top-down'), findsOneWidget);
-      // The old on-device section does not exist; the `qwen` lane row
-      // is absorbed (its id stays in Bindings/Observe).
-      expect(
-        find.byKey(const ValueKey('models.class.onDevice')),
-        findsNothing,
-      );
-      expect(
-        find.byKey(const ValueKey('models.onDevice.qwen')),
-        findsNothing,
-      );
+    // The merged section title + the ladder's one-line explanation.
+    expect(find.text('Models'), findsOneWidget);
+    expect(find.textContaining('Tried top-down'), findsOneWidget);
+    // The old on-device section does not exist; the `qwen` lane row
+    // is absorbed (its id stays in Bindings/Observe).
+    expect(find.byKey(const ValueKey('models.class.onDevice')), findsNothing);
+    expect(find.byKey(const ValueKey('models.onDevice.qwen')), findsNothing);
 
-      final section = find.byKey(const ValueKey('models.class.localModels'));
-      // AFM is a LADDER ROW now (priority position 7 in the fixture):
-      // the old lane chip is gone.
-      expect(
-        find.byKey(const ValueKey('models.onDevice.apple_foundation_afm')),
-        findsNothing,
-      );
-      final afm = find.descendant(
-        of: section,
-        matching: find.byKey(const ValueKey('models.rung.apple_foundation_afm')),
-      );
-      await see(tester, afm);
-      // The checkpoint row folded into its brain: the qwen row hosts
-      // the default checkpoint's download verb (the alias law's title
-      // names the model — nothing installed, so the slot name shows).
-      final qwen = find.descendant(
-        of: section,
-        matching: find.byKey(const ValueKey('models.rung.qwen')),
-      );
-      await see(tester, qwen);
-      expect(
-        find.descendant(
-          of: qwen,
-          matching: find.byKey(
-            const ValueKey('models.local.Qwen3-0.6B-4bit.download'),
-          ),
-        ),
-        findsOneWidget,
-      );
+    final section = find.byKey(const ValueKey('models.brains.table'));
+    // AFM is a LADDER ROW now (priority position 7 in the fixture):
+    // the old lane chip is gone.
+    expect(
+      find.byKey(const ValueKey('models.onDevice.apple_foundation_afm')),
+      findsNothing,
+    );
+    final afm = find.descendant(
+      of: section,
+      matching: find.byKey(const ValueKey('models.rung.apple_foundation_afm')),
+    );
+    await see(tester, afm);
+    // The checkpoint row folded into its brain: the qwen row hosts
+    // the default checkpoint's download verb (the alias law's title
+    // names the model — nothing installed, so the slot name shows).
+    final qwen = find.descendant(
+      of: section,
+      matching: find.byKey(const ValueKey('models.rung.qwen')),
+    );
+    await see(tester, qwen);
+    // The brain row names the model; the checkpoint's Download lives
+    // once on its own catalog row (no second ladder copy).
+    expect(qwen, findsOneWidget);
 
-      await endClean(tester);
-    });
+    await endClean(tester);
+  });
   group('the models ladder (the merged surface)', () {
     testWidgets('the lane chip is the FAMILY truth: builtin never means '
         'local by default (jev rides the hosted OpenRouter lane, afm '
@@ -682,9 +829,7 @@ void main() {
       // The retired radio verb is GONE: moving to the top IS "set as
       // default" now (brain-policy law, 2026-11-16).
       expect(
-        find.byKey(
-          const ValueKey('models.cast.modelscope_qwen38max.primary'),
-        ),
+        find.byKey(const ValueKey('models.cast.modelscope_qwen38max.primary')),
         findsNothing,
       );
 
@@ -739,8 +884,9 @@ void main() {
       await enter(tester, 'models.ladder.add.model', 'Qwen3.9 Test');
       await settleTap(tester, 'models.ladder.add.confirm');
 
-      final cast = (PaletteCandidateModel.debugLastCandidate!['cast']!
-          as List).whereType<Map<Object?, Object?>>().toList();
+      final cast = (PaletteCandidateModel.debugLastCandidate!['cast']! as List)
+          .whereType<Map<Object?, Object?>>()
+          .toList();
       final last = cast.last;
       expect(last['id'], 'qwen3.9_test');
       expect(last['provider'], 'modelscope');
@@ -753,8 +899,8 @@ void main() {
       final live = PaletteCandidateModel.debugLastCandidate!;
       expect(
         (live['cast']! as List).whereType<Map<Object?, Object?>>().any(
-              (final entry) => entry['id'] == 'qwen3.9_test',
-            ),
+          (final entry) => entry['id'] == 'qwen3.9_test',
+        ),
         isFalse,
       );
 
@@ -785,13 +931,11 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(remove);
       await tester.pump();
-      await settleTap(
-        tester,
-        'models.cast.openrouter_deepseek.removeItem',
-      );
+      await settleTap(tester, 'models.cast.openrouter_deepseek.removeItem');
 
-      final cast = (PaletteCandidateModel.debugLastCandidate!['cast']!
-          as List).whereType<Map<Object?, Object?>>().toList();
+      final cast = (PaletteCandidateModel.debugLastCandidate!['cast']! as List)
+          .whereType<Map<Object?, Object?>>()
+          .toList();
       expect(
         cast.any((final entry) => entry['id'] == 'openrouter_deepseek'),
         isFalse,
@@ -840,9 +984,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        find.byKey(
-          const ValueKey('models.rung.openrouter_deepseek.history'),
-        ),
+        find.byKey(const ValueKey('models.rung.openrouter_deepseek.history')),
         findsOneWidget,
       );
       expect(find.textContaining('transport_http_403'), findsOneWidget);
@@ -863,8 +1005,9 @@ void main() {
     });
 
     testWidgets('an escalation narrates the promotion in the history '
-        'expansion: stalled → tried <model> (the world says what it did)',
-        (final tester) async {
+        'expansion: stalled → tried <model> (the world says what it did)', (
+      final tester,
+    ) async {
       await mount(tester);
 
       // The daemon records the flattened `escalatedFrom` tag on the
@@ -898,7 +1041,10 @@ void main() {
       final history = find.byKey(const ValueKey('models.rung.unbound.history'));
       expect(history, findsOneWidget);
       expect(
-        find.descendant(of: history, matching: find.textContaining('stalled → tried')),
+        find.descendant(
+          of: history,
+          matching: find.textContaining('stalled → tried'),
+        ),
         findsOneWidget,
       );
       expect(

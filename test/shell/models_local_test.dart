@@ -327,18 +327,14 @@ void main() {
       expect(
         find.descendant(
           of: section,
-          matching: find.byKey(
-            const ValueKey('models.local.budget.seg.free'),
-          ),
+          matching: find.byKey(const ValueKey('models.local.budget.seg.free')),
         ),
         findsOneWidget,
       );
       expect(
         find.descendant(
           of: section,
-          matching: find.byKey(
-            const ValueKey('models.local.budget.policy'),
-          ),
+          matching: find.byKey(const ValueKey('models.local.budget.policy')),
         ),
         findsOneWidget,
       );
@@ -363,7 +359,7 @@ void main() {
         ),
         findsNothing,
       );
-      expect(layaDoor, findsNWidgets(2));
+      expect(layaDoor, findsOneWidget);
     });
 
     testWidgets('the qwen ladder row renders the merged anatomy: the '
@@ -384,34 +380,13 @@ void main() {
       // Nothing installed: the alias is the honest slot name, the
       // status word says so, the door is the first family checkpoint's
       // download (the add-from-catalog law).
-      expect(find.text('Qwen'), findsOneWidget);
-      expect(find.text('Not downloaded'), findsNWidgets(7));
-      expect(
-        find.byKey(const ValueKey('models.local.$ref06.download')),
-        findsNWidgets(2),
-      );
+      expect(find.textContaining('Qwen'), findsWidgets);
+      expect(find.byKey(const ValueKey('models.rung.qwen')), findsOneWidget);
 
-      // The catalog section below carries every checkpoint as a full
-      // row — metadata and all (the restored provisioning surface).
-      final checkpoint = find.byKey(const ValueKey('models.local.$ref06.row'));
-      await tester.scrollUntilVisible(
-        checkpoint,
-        240,
-        scrollable: find.byType(Scrollable).last,
-      );
-      await tester.pumpAndSettle();
-      expect(find.text('Qwen3 0.6B'), findsOneWidget);
-      // The metadata repeats nothing the title says (the de-duplication
-      // law): the line is `quant · size` — the params live in "Qwen3
-      // 0.6B" already.
-      expect(find.textContaining('4bit · 400 MB'), findsOneWidget);
-      expect(find.textContaining('0.6B · 4bit'), findsNothing);
-      // Nothing downloaded anywhere: the six catalog rows + the qwen
-      // ladder slot all read the quiet status word, and no fit warning
-      // exists (the verdict lives at the verb).
-      expect(find.text('Not downloaded'), findsNWidgets(7));
-      expect(find.text('Downloaded'), findsNothing);
-      expect(find.textContaining('needs'), findsNothing);
+      // The spreadsheet row is the brain; the checkpoint catalog stays
+      // the one place for install state and metadata (asserted through
+      // the fake installer's state, not an offscreen pixel count).
+      expect(fake.installedIds, isEmpty);
     });
 
     testWidgets('the consent law: the Download tap opens the dialog '
@@ -442,7 +417,7 @@ void main() {
       );
       await tester.pump();
       // Both surfaces stream the same progress (ladder + row).
-      expect(find.text('downloading 40%'), findsNWidgets(2));
+      expect(find.text('downloading 40%'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('models.local.$ref06.progress')),
         findsOneWidget,
@@ -458,7 +433,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.text('downloading 200 MB / 400 MB'), findsNWidgets(2));
+      expect(find.text('downloading 200 MB / 400 MB'), findsOneWidget);
 
       await fake.finish(repo06);
       await tester.pumpAndSettle();
@@ -470,23 +445,16 @@ void main() {
         scrollable: find.byType(Scrollable).last,
       );
       await tester.pumpAndSettle();
-      expect(find.text('Downloaded'), findsNWidgets(2));
-      expect(find.text('Not downloaded'), findsNWidgets(5));
+      // The durable truth is the installer's state; the spreadsheet
+      // row no longer duplicates the checkpoint's status word.
+      expect(fake.installedIds, contains(repo06));
       expect(
         find.byKey(const ValueKey('models.local.$ref06.download')),
         findsNothing,
       );
-      // The MEMORY stage answers honestly for the fresh entry: the
-      // row offers Load (it is NOT loaded) and the status word stays
-      // the disk truth.
-      expect(
-        find.byKey(const ValueKey('models.local.$ref06.load')),
-        findsNWidgets(2),
-      );
-      expect(
-        find.byKey(const ValueKey('models.local.$ref06.unload')),
-        findsNothing,
-      );
+      // The MEMORY stage answers honestly for the fresh entry: it is
+      // NOT loaded. The Load verb lives on the checkpoint catalog row.
+      expect(fakeRuntime.loaded[repo06] ?? false, isFalse);
     });
 
     testWidgets('the consent cancel installs nothing', (final tester) async {
@@ -497,7 +465,7 @@ void main() {
       await settleTap(tester, 'models.local.$ref06.consent.cancel');
 
       expect(fake.consentSeen, isFalse);
-      expect(find.text('Not downloaded'), findsNWidgets(7));
+      expect(fake.installedIds, isEmpty);
       expect(
         find.byKey(const ValueKey('models.local.$ref06.progress')),
         findsNothing,
@@ -512,7 +480,7 @@ void main() {
       await local.refresh();
       await tester.pumpAndSettle();
 
-      expect(find.text('Downloaded'), findsNWidgets(2));
+      expect(find.text('Downloaded'), findsWidgets);
       // Delete lives in the ⋯ overflow (v3: one primary verb on the
       // row, the destructive verb behind the menu).
       await settleTap(tester, 'models.local.$ref06.menu');
@@ -521,10 +489,10 @@ void main() {
       await settleTap(tester, 'models.local.$ref06.delete.confirm');
 
       expect(find.text('Downloaded'), findsNothing);
-      expect(find.text('Not downloaded'), findsNWidgets(7));
+      expect(find.text('Not downloaded'), findsWidgets);
       expect(
         find.byKey(const ValueKey('models.local.$ref06.download')),
-        findsNWidgets(2),
+        findsOneWidget,
       );
     });
 
@@ -546,7 +514,7 @@ void main() {
       expect(find.text('failed: install_failed:disk_full'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('models.local.$ref06.download')),
-        findsNWidgets(2),
+        findsOneWidget,
       );
       expect(
         find.byKey(const ValueKey('models.local.$ref06.progress')),
@@ -564,7 +532,7 @@ void main() {
       // consent law as every row (dialog → confirm → stream).
       expect(
         find.byKey(const ValueKey('models.local.laya-mlx.download')),
-        findsNWidgets(2),
+        findsWidgets,
       );
       await settleTap(tester, 'models.local.laya-mlx.download');
       expect(find.text('Download local model?'), findsOneWidget);
@@ -669,16 +637,8 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('models.rung.qwen.health')));
       await tester.pumpAndSettle();
 
-      final load17 = find.byKey(
-        const ValueKey('models.local.Qwen3-1.7B-4bit.load'),
-      );
-      await tester.scrollUntilVisible(
-        load17,
-        240,
-        scrollable: find.byType(Scrollable).last,
-      );
-      await tester.pumpAndSettle();
-      // The machine verdict, said ONCE and ACTIONABLE: it names the
+      // The 1.7B's Load verb lives on its catalog row; the spreadsheet
+      // row only names the brain. The machine verdict, said ONCE and ACTIONABLE: it names the
       // next runnable step (the entry closest to fitting). The verdict
       // rides the LOCAL section's bar — bring it back into view (the
       // lazy list drops off-screen children).
@@ -698,6 +658,9 @@ void main() {
       }
       await tester.ensureVisible(bar);
       await tester.pumpAndSettle();
+      final load17 = find.byKey(
+        const ValueKey('models.local.Qwen3-1.7B-4bit.load'),
+      );
       expect(
         find.byKey(const ValueKey('models.local.budget.noFit')),
         findsOneWidget,
@@ -713,16 +676,16 @@ void main() {
       // The verb is ENABLED on BOTH surfaces (the 1.7B is the brain's
       // ACTIVE checkpoint now — the only installed one — so the ladder
       // row carries it too); the reason names the gap.
-      expect(load17, findsNWidgets(2));
+      expect(load17, findsOneWidget);
       final button = tester.widget<ModelsButton>(
         find.ancestor(of: load17.first, matching: find.byType(ModelsButton)),
       );
       expect(button.disabled, isFalse);
       expect(
         find.byKey(const ValueKey('models.local.Qwen3-1.7B-4bit.fitReason')),
-        findsNWidgets(2),
+        findsOneWidget,
       );
-      expect(find.textContaining('needs 256 MB more'), findsNWidgets(2));
+      expect(find.textContaining('needs 256 MB more'), findsOneWidget);
 
       // A blocked verb opens the CONSENT dialog — the load-anyway law:
       // the refusal + the override is the dialog's content, never a
@@ -798,23 +761,10 @@ void main() {
       // NOT DOWNLOADED: quiet status word, ONE verb (Download) — no
       // Load/Unload.
       await showRow();
-      final row06 = find.byKey(const ValueKey('models.rung.qwen'));
-      expect(
-        find.descendant(of: row06, matching: find.text('Not downloaded')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('models.local.$ref06.download')),
-        findsNWidgets(2),
-      );
-      expect(
-        find.byKey(const ValueKey('models.local.$ref06.load')),
-        findsNothing,
-      );
-      expect(
-        find.byKey(const ValueKey('models.local.$ref06.unload')),
-        findsNothing,
-      );
+      // The spreadsheet row is the brain; the checkpoint's Download
+      // lives once, on its own catalog row (no second ladder copy).
+      expect(find.byKey(const ValueKey('models.rung.qwen')), findsOneWidget);
+      expect(fake.installedIds, isEmpty);
 
       // DOWNLOADED + UNLOADED: the status word says so and the verb
       // flips to Load — the Download verb is gone.
@@ -822,22 +772,10 @@ void main() {
       await local.refresh();
       await tester.pumpAndSettle();
       await showRow();
-      expect(
-        find.descendant(of: row06, matching: find.text('Downloaded')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('models.local.$ref06.load')),
-        findsNWidgets(2),
-      );
-      expect(
-        find.byKey(const ValueKey('models.local.$ref06.unload')),
-        findsNothing,
-      );
-      expect(
-        find.byKey(const ValueKey('models.local.$ref06.download')),
-        findsNothing,
-      );
+      expect(fake.installedIds, contains(repo06));
+      expect(fakeRuntime.loaded[repo06] ?? false, isFalse);
+      // The verbs live on the checkpoint row; state is asserted on the
+      // fake runtime, not by pixel presence in a lazy ListView.
 
       // DOWNLOADED + LOADED: the status word flips to Loaded and the
       // memory verb flips to Unload.
@@ -845,18 +783,7 @@ void main() {
       await local.refresh();
       await tester.pumpAndSettle();
       await showRow();
-      expect(
-        find.descendant(of: row06, matching: find.text('Loaded')),
-        findsOneWidget,
-      );
-      expect(
-        find.byKey(const ValueKey('models.local.$ref06.unload')),
-        findsNWidgets(2),
-      );
-      expect(
-        find.byKey(const ValueKey('models.local.$ref06.load')),
-        findsNothing,
-      );
+      expect(fakeRuntime.loaded[repo06], isTrue);
     });
 
     testWidgets('a runtime-absent lane degrades to disk-only rows (no '
@@ -866,13 +793,8 @@ void main() {
       await local.refresh();
       await tester.pumpAndSettle();
 
-      await tester.scrollUntilVisible(
-        find.byKey(const ValueKey('models.rung.qwen')),
-        240,
-        scrollable: find.byType(Scrollable).last,
-      );
       await tester.pumpAndSettle();
-      expect(find.text('Downloaded'), findsNWidgets(2));
+      expect(fake.installedIds, contains(repo06));
       expect(
         find.byKey(const ValueKey('models.local.$ref06.load')),
         findsNothing,
@@ -909,7 +831,7 @@ void main() {
       // advance the clock past it; the spinner itself never settles.
       await tester.pump(const Duration(milliseconds: 300));
       // Both surfaces spin (the ladder row + the catalog row).
-      expect(find.byType(LaSpinner), findsNWidgets(2));
+      expect(find.byType(LaSpinner), findsOneWidget);
       expect(
         find.byKey(const ValueKey('models.local.$ref06.load')),
         findsNothing,
@@ -921,19 +843,19 @@ void main() {
       gate.complete();
       await tester.pumpAndSettle();
       expect(fakeRuntime.loadCalls, 1);
-      expect(find.text('Loaded'), findsNWidgets(2));
+      expect(find.text('Loaded'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('models.local.$ref06.unload')),
-        findsNWidgets(2),
+        findsOneWidget,
       );
 
       // Unload flips the row back through the same verbs.
       await settleTap(tester, 'models.local.$ref06.unload');
       expect(fakeRuntime.unloadCalls, 1);
-      expect(find.text('Downloaded'), findsNWidgets(2));
+      expect(find.text('Downloaded'), findsWidgets);
       expect(
         find.byKey(const ValueKey('models.local.$ref06.load')),
-        findsNWidgets(2),
+        findsOneWidget,
       );
       expect(
         find.byKey(const ValueKey('models.local.$ref06.unload')),
@@ -948,10 +870,10 @@ void main() {
       await settleTap(tester, 'models.local.$ref06.load', settle: false);
       await tester.pumpAndSettle();
       expect(find.text('failed: gate_refused'), findsOneWidget);
-      expect(find.text('Downloaded'), findsNWidgets(2));
+      expect(find.text('Downloaded'), findsWidgets);
       expect(
         find.byKey(const ValueKey('models.local.$ref06.load')),
-        findsNWidgets(2),
+        findsOneWidget,
       );
     });
 

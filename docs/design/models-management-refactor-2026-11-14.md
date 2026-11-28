@@ -375,3 +375,76 @@ gets a brain; only its bot stays unbound), while a RETIRED row is never
 re-adopted — the actor surface names the retirement verbatim
 (`retiredAt · retireReason`) and hides Message/Remove, because verbs on
 a retired actor would lie (commit b933d732).
+
+## 10. v7 (2026-11-28) — the brain spreadsheet: one row per brain
+
+The owner's follow-up: the Models tab still showed one fact in several places
+(a provider id in its section header and in every cast row, health on the rung
+and merged at the provider, "remote/on-device" in both grouping and chips, the
+fallback sentence on every row), and the human had to reconstruct
+provider → model → brain from a priority ladder plus a separate provider tree.
+The refactor keeps the authority model untouched and changes only the reading
+shape:
+
+- **`catalog_lens.dart` renders a spreadsheet section** (`models.brains.table`):
+  columns `#`, Model, Provider, Brain, State, Used-by; provider changes are
+  group headers; ↑↓ on the row reorders the cast entry (the same
+  `PaletteCandidateModel.moveCast` verb), `⋯` opens the cast menu, and the
+  details chevron / health dot opens one expansion that carries the health
+  reason, cache, actor chips, the fallback sentence and the history ledger.
+  The replacement of the old ladder row removed the SECOND copy of the local
+  lifecycle: Download/Load/Unload and the status word now live ONLY on the
+  checkpoint catalog row.
+- **Local models remain a section, not a second brain list.** Unsloth's
+  one-picker law applies to the local catalog: find, download, load, switch,
+  delete and status on that row. The brain table names the brain; it does not
+  repeat the checkpoint's lifecycle.
+- **Why this shape** (established practice): opencode keeps
+  `providers.<id>.models.<id>` as one config document, gives a model a friendly
+  `modelID` alias, layers provider → model → variant, treats Ollama/LM
+  Studio/vLLM as peer providers, hides with `disabled: true` instead of
+  deleting, and never rewrites config when a session picks a model; Zed
+  declares explicit model-access paths (hosted / API / subscription / gateway /
+  local) and auto-discovers local models with their reported capabilities;
+  Unsloth puts the whole local model lifecycle in one picker. Our equivalent
+  laws already exist at the data layer (harness palette parser, actor
+  `brainRef` bindings, credentials by env name); the UI now stops
+  contradicting them.
+- **Keys/authority**: `models.rung.<id>` (+ `.health`, `.up`, `.down`, `.remove`,
+  `.details`), `models.brainGroup.<provider>.<index>`,
+  `models.brainDetail.<id>`; no change to `proposePalette`/`applyPalette`,
+  receipts, `.bak`, or the owner-only gate.
+
+## 11. Configurable providers + local-as-provider (harness ADR 0158, 2026-11-28)
+
+The owner asked that local/built-in models live under providers (less chaos)
+and that a user-added OpenAI-scheme provider work out of the box, with the
+three protocol families configurable. Research against primary docs
+(OpenCode, Zed, LiteLLM, OpenAI, Anthropic, Google, Ollama, LM Studio, vLLM,
+llama.cpp, all retrieved 2026-11-28) converged on: **protocol + base URL +
+credential env + model-id alias + quirks as data**. Per-vendor code is the
+wrong layer.
+
+- **One field, not two**: the existing closed `transport` enum IS the protocol
+  field. It gains `local`, `openai_responses`, `anthropic`, `google`. A separate
+  `protocol` key would create two sources of truth.
+- **Class is derived**: `transport == 'local'` → on-device; never a `class`
+  config key. A `local` provider declares no `base_url` / `credential_env`;
+  the harness composition root binds it to its builtin lane. It renders in the
+  Local models block, not a second remote tree.
+- **Optional provider keys**: `display_name`, `headers`, `extra_body`,
+  `discovery`. **Optional model keys**: `model_id` (wire alias behind a
+  friendly UI id), `display_name`, `variants`, `quirks`. All default to
+  absent, so every existing config parses unchanged.
+- **Out-of-box onboarding**: `detectTransport(baseUrl)` infers protocol and
+  local-server discovery OFFLINE from host/port (openai.com → responses,
+  anthropic.com → anthropic, generativelanguage.googleapis.com → google,
+  openrouter.ai → openrouter, loopback 11434/1234/8000 → compatible + ollama/
+  lmstudio/vllm discovery, else compatible). The form shows the guess; the
+  transport button and raw JSON door override it.
+- **JSON doors are the data path**: both the provider and model inline forms
+  have a raw lane seeded with the exact candidate row, so a new vendor's
+  headers/quirks/variants need no new form field. `replaceProviderFromJson`
+  and `replaceModelFromJson` keep this verbatim and name `jsonInvalid` on a
+  bad decode. Authority is untouched: still propose → receipt → owner-only
+  apply, with `.bak` and the journal revision row.

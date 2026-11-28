@@ -130,6 +130,34 @@
 > flutter_portal), squircle-painted, and reads its colors from the
 > `LaUiTheme` extension fed by the existing zinc palette.
 
+> **v7 amendment (2026-11-28, owner-directed de-duplication):** one fact, one
+> place. The actor surface renders the name ONCE (the editable heading field),
+> the machine facts in ONE mono line (`kind · brainRef`) with verbatim field
+> names behind a **Details** disclosure, and the live status in ONE line. The
+> descriptor "journal facts" is internal; the user-facing word is Details.
+> The Models surface renders brains as ONE spreadsheet-style table (columns
+> # / Model / Provider / Brain / State, provider group headers, ↑↓ reorder on
+> the row), with health reason, cache, actor bindings and the fallback sentence
+> folded into the row's expansion. Providers still own their config document;
+> the candidate, Propose/Apply gate, receipts and `.bak` are unchanged. Best
+> practice cross-check: opencode (provider→models config, `modelID` alias,
+> provider→model→variant layering, local servers as peer providers), Zed
+> (explicit model-access paths with auto-discovery), Unsloth (one picker for
+> find→download→load→switch→delete→status). Local runtime facts stay on the
+> local catalog row; the brain table never duplicates them.
+
+> **v8 amendment (2026-11-28, provider contract + live data):** a provider is
+> DATA, not a code path. `transport` is the protocol enum (now including
+> `local`, `openai_responses`, `anthropic`, `google`); the local/remote class is
+> derived, never a second config key. Both inline config forms have a raw JSON
+> door, so a new vendor's headers, aliases, variants and quirks need no new
+> field. `detectTransport(baseUrl)` infers protocol and local-server discovery
+> offline, with the manual picker always overriding it. A `local` provider owns
+> no URL or secret and sits with the Local models block. Live state arrives by
+> STREAM/SUBSCRIPTION (the journal growth stream, world beats, MCP
+> notifications), never by a short timer; a named, long safety fallback is the
+> only acceptable polling, and OS-level facts refresh on demand instead.
+
 This document defines durable visual and interaction rules for Last Answer product UI. The main desktop shell is the reference; each surface inherits its tokens and can add only the controls its job needs. Product truth belongs in [PRODUCT.md](../PRODUCT.md); this file is the visual system, not a claim that every planned capability is implemented.
 
 ## Room vocabulary (v4 glossary, owner question 2026-11-10)

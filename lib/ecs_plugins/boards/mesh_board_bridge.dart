@@ -16,10 +16,9 @@ library;
 import 'dart:async';
 
 import 'package:dart_acp_toolkit/dart_acp_toolkit.dart' show AcpStopReason;
-import 'package:ecsly/ecsly.dart';
-import 'package:xsoulspace_agentic_harness/xsoulspace_agentic_harness.dart';
 import 'package:flutter/foundation.dart';
 import 'package:lastanswer/ecs_plugins/boards/mesh_task_board.dart';
+import 'package:xsoulspace_agentic_harness/xsoulspace_agentic_harness.dart';
 
 /// The turn capability a surface (or a test) hands the bridge: what a
 /// widget owns and NOTHING more — the bound workspace and one

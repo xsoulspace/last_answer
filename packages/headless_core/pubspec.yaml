@@ -28,6 +28,7 @@ dependencies:
   universal_storage_filesystem:
     path: ../../../../universal_storage/pkgs/universal_storage_filesystem
 
+  xsoulspace_agentic_harness: any
 dev_dependencies:
   build_runner: ^2.15.2
   freezed: ^3.2.5

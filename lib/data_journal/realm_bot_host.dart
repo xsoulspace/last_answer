@@ -40,6 +40,25 @@ const maxConsecutiveBotBeats = 8;
 /// page is a safe horizon for both, and the journal read caps at 128.
 const _transcriptPageLimit = 128;
 
+/// Presentation hygiene at the LAST door before a beat is written. The
+/// native client already cleans its own output; this is a thin defence for
+/// any brain that leaks ChatML tokens or a `<think>` span into a reply.
+/// The journal keeps the cleaned answer — a half token is not a fact.
+String cleanBotReply(final String text) {
+  var out = text
+      .replaceAll(RegExp(r'<\|im_start\|>'), '')
+      .replaceAll(RegExp(r'<\|im_end\|>'), '')
+      .replaceAll(RegExp(r'<\|endoftext\|>'), '');
+  final start = out.indexOf('<think>');
+  if (start >= 0) {
+    final close = out.indexOf('</think>', start + '<think>'.length);
+    out =
+        out.substring(0, start) +
+        (close < 0 ? '' : out.substring(close + '</think>'.length));
+  }
+  return out.trim();
+}
+
 /// The in-app lane's context profile per brain grammar (the daemon's
 /// per-cast config chain has no LA-side equivalent yet): local MLX
 /// models ride the compact tier, hosted brains the owner's standing
@@ -132,10 +151,20 @@ enum BotNarrationState {
 /// exact status string ('failed: …', 'degraded: …') when failed, 'echo
 /// dropped' after a guard drop.
 final class BotNarration {
-  const BotNarration({required this.state, required this.since, this.detail});
+  const BotNarration({
+    required this.state,
+    required this.since,
+    this.detail,
+    this.partial,
+  });
 
   final BotNarrationState state;
   final String? detail;
+
+  /// The newest cleaned text so far from a streaming local brain. It is a
+  /// LIVE preview on the narration line, never a durable beat — the single
+  /// final answer is written once, after the stream completes.
+  final String? partial;
 
   /// When this state began — the UI derives elapsed time from it.
   final DateTime since;
@@ -149,9 +178,11 @@ final class BotNarration {
       BotNarrationState.listening => null,
       BotNarrationState.thinking => 'thinking…',
       BotNarrationState.generating =>
-        detail == null || detail!.isEmpty
-            ? 'generating reply…'
-            : 'generating reply to $detail',
+        partial == null || partial!.trim().isEmpty
+            ? (detail == null || detail!.isEmpty
+                  ? 'generating reply…'
+                  : 'generating reply to $detail')
+            : 'writing: ${partial!.trim()}',
       BotNarrationState.failed => detail ?? 'failed',
       BotNarrationState.droppedEcho => 'echo dropped',
     };
@@ -676,10 +707,15 @@ final class _BotLoop {
 
   /// Wave 3A — a generation-cycle narration phase change. String status
   /// untouched; only the visible narration moves.
-  void _setNarration(BotNarrationState state, {String? detail}) {
+  void _setNarration(
+    BotNarrationState state, {
+    String? detail,
+    String? partial,
+  }) {
     _narration = BotNarration(
       state: state,
       detail: detail,
+      partial: partial,
       since: DateTime.now().toUtc(),
     );
     onChanged?.call();
@@ -814,7 +850,25 @@ final class _BotLoop {
     );
     final String reply;
     try {
-      reply = (await brain.generate(system: system, turns: turns)).trim();
+      final stream = brain.streamGenerate(system: system, turns: turns);
+      if (stream != null) {
+        // Live preview only: every cleaned slice updates the one-line
+        // narration, while the durable reply is still written ONCE below.
+        final buffer = StringBuffer();
+        await for (final slice in stream) {
+          buffer.write(slice);
+          _setNarration(
+            BotNarrationState.generating,
+            detail: topic.isNotEmpty ? topic : replyingTo,
+            partial: buffer.toString(),
+          );
+        }
+        reply = cleanBotReply(buffer.toString());
+      } else {
+        reply = cleanBotReply(
+          await brain.generate(system: system, turns: turns),
+        );
+      }
       _failureStreak = 0;
     } on BrainUnavailable catch (error) {
       _setStatus('failed: ${error.reason}');

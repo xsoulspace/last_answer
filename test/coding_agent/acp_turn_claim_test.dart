@@ -176,7 +176,7 @@ void main() {
           'beat': number,
           'author': author,
           'text': 'n$number',
-          if (replyTo != null) 'replyTo': replyTo,
+          'replyTo': ?replyTo,
         });
       }
 

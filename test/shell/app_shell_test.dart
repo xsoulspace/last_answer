@@ -28,13 +28,13 @@ import 'package:lastanswer/common_imports.dart';
 import 'package:lastanswer/data_journal/realm_chat_service.dart';
 import 'package:lastanswer/data_journal/realm_world.dart';
 import 'package:lastanswer/data_journal/world_state_service.dart';
-import 'package:lastanswer/ui_boards/board_view.dart';
 import 'package:lastanswer/ui_documents/agent_doc_surface.dart';
 import 'package:lastanswer/ui_settings/ui_settings.dart';
 import 'package:lastanswer/ui_shell/app_shell.dart';
 import 'package:lastanswer/ui_shell/pane_strip.dart';
 import 'package:lastanswer/ui_shell/surfaces.dart';
 import 'package:lastanswer/ui_shell/window_drag.dart';
+import 'package:lastanswer/ui_work/ui_work.dart' show WorkView;
 import 'package:lastanswer/ui_workspaces/workspace_notifier.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -115,7 +115,8 @@ Future<void> _pumpShell(
           // The kit overlay host (same shape as last_answer_app.dart):
           // LaTooltip/LaMenuAnchor/LaSelect below need a Portal ancestor.
           builder: (final context, final child) =>
-              Portal(child: child ?? const SizedBox.shrink()),locale: const Locale('en'),
+              Portal(child: child ?? const SizedBox.shrink()),
+          locale: const Locale('en'),
           localizationsDelegates: S.localizationsDelegates,
           supportedLocales: S.supportedLocales,
           // Production wraps the shell in ScreenScaffold's Scaffold; mirror
@@ -247,10 +248,10 @@ void main() {
     final tester,
   ) async {
     await _pumpShell(tester);
-    await _openViaPicker(tester, 'newtab.entry.boards');
+    await _openViaPicker(tester, 'newtab.entry.work');
     // The tab opens in the ONE group — beside the world face, not
     // replacing a hosted "view" (v4: groups own tabs).
-    expect(find.byKey(const ValueKey('view.tab.boards')), findsOneWidget);
+    expect(find.byKey(const ValueKey('view.tab.work')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('view.tab.conversations')),
       findsOneWidget,
@@ -265,7 +266,7 @@ void main() {
     expect(groups, hasLength(1));
     expect(
       (groups.first! as Map<String, Object?>)['tabs'],
-      contains(kBoardsSurfaceId),
+      contains(kWorkSurfaceId),
     );
   });
 
@@ -293,11 +294,11 @@ void main() {
     expect(find.byKey(const ValueKey('newtab.page')), findsOneWidget);
     // The picker enumerates the registry faces near the top, and one
     // pick opens the tab in place and closes the menu.
-    expect(find.byKey(const ValueKey('newtab.entry.boards')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('newtab.entry.boards')));
+    expect(find.byKey(const ValueKey('newtab.entry.work')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('newtab.entry.work')));
     await tester.pump();
     expect(find.byKey(const ValueKey('newtab.page')), findsNothing);
-    expect(find.byKey(const ValueKey('view.tab.boards')), findsOneWidget);
+    expect(find.byKey(const ValueKey('view.tab.work')), findsOneWidget);
 
     // Reopened: the runway tail lives below the fold (honest absences
     // in the lazy list — scroll materializes them).
@@ -404,8 +405,8 @@ void main() {
     );
 
     // A view tab opens through the picker and focuses where it lives…
-    await _openViaPicker(tester, 'newtab.entry.boards', scroll: true);
-    expect(find.byKey(const ValueKey('pane.leaf.boards')), findsOneWidget);
+    await _openViaPicker(tester, 'newtab.entry.work', scroll: true);
+    expect(find.byKey(const ValueKey('pane.leaf.work')), findsOneWidget);
     // …and the rooms survive the navigation (tabs are never destroyed).
     expect(
       find.byKey(ValueKey('view.tab.dm:${first.actorId}')),
@@ -424,11 +425,11 @@ void main() {
   testWidgets('closing the focused tab lands the sole group on the world '
       'face (the front door — a strip never empties)', (final tester) async {
     await _pumpShell(tester);
-    await _openViaPicker(tester, 'newtab.entry.boards');
+    await _openViaPicker(tester, 'newtab.entry.work');
     // The focused tab carries its close glyph.
-    await tester.tap(find.byKey(const ValueKey('view.tab.close.boards')));
+    await tester.tap(find.byKey(const ValueKey('view.tab.close.work')));
     await tester.pump();
-    expect(find.byKey(const ValueKey('view.tab.boards')), findsNothing);
+    expect(find.byKey(const ValueKey('view.tab.work')), findsNothing);
     expect(
       find.byKey(const ValueKey('view.tab.conversations')),
       findsOneWidget,
@@ -440,26 +441,23 @@ void main() {
     final tester,
   ) async {
     await _pumpShell(tester);
-    await _openViaPicker(tester, 'newtab.entry.boards');
+    await _openViaPicker(tester, 'newtab.entry.work');
     // The right-click enters _onTabContext with the global position
     // (the long-press rides the SAME callback); the secondary button
     // keeps the tap out of the Draggable's primary-button arena.
     await tester.tap(
-      find.byKey(const ValueKey('view.tab.boards')),
+      find.byKey(const ValueKey('view.tab.work')),
       buttons: kSecondaryMouseButton,
     );
     await tester.pumpAndSettle();
     // A registry face carries close-all alone; the miniwindow row is
     // the conversational kinds' row (honest absence here).
-    expect(
-      find.byKey(const ValueKey('view.tab.ctx.closeAll')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('view.tab.ctx.closeAll')), findsOneWidget);
     expect(find.text('Open in miniwindow'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('view.tab.ctx.closeAll')));
     await tester.pump();
     // Every tab closes; the never-empty law lands the world face.
-    expect(find.byKey(const ValueKey('view.tab.boards')), findsNothing);
+    expect(find.byKey(const ValueKey('view.tab.work')), findsNothing);
     expect(
       find.byKey(const ValueKey('view.tab.conversations')),
       findsOneWidget,
@@ -469,7 +467,7 @@ void main() {
   testWidgets('split moves the active tab into a second pane; fold merges '
       'it back (VS Code anatomy)', (final tester) async {
     await _pumpShell(tester);
-    await _openViaPicker(tester, 'newtab.entry.boards');
+    await _openViaPicker(tester, 'newtab.entry.work');
     await tester.tap(find.byKey(const ValueKey('view.group.split.0')));
     await tester.pump();
     // TWO strips now — each group owns its own (the group-scoped law).
@@ -477,7 +475,7 @@ void main() {
     expect(find.byKey(const ValueKey('view.strip.0')), findsOneWidget);
     expect(find.byKey(const ValueKey('view.strip.1')), findsOneWidget);
     // The moved tab lives in pane 2; pane 1 refilled with the world face.
-    expect(find.byKey(const ValueKey('view.tab.boards')), findsOneWidget);
+    expect(find.byKey(const ValueKey('view.tab.work')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('view.tab.conversations')),
       findsOneWidget,
@@ -486,7 +484,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('view.group.fold.1')));
     await tester.pump();
     expect(find.byType(PaneStrip), findsOneWidget);
-    expect(find.byKey(const ValueKey('view.tab.boards')), findsOneWidget);
+    expect(find.byKey(const ValueKey('view.tab.work')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('view.tab.conversations')),
       findsOneWidget,
@@ -515,7 +513,7 @@ void main() {
     });
     await _pumpShell(tester);
     // The active view's strip leads the flatten; both tabs survive.
-    expect(find.byKey(const ValueKey('view.tab.boards')), findsOneWidget);
+    expect(find.byKey(const ValueKey('view.tab.work')), findsOneWidget);
     expect(find.byKey(const ValueKey('view.strip.0')), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
     final decoded =
@@ -542,7 +540,7 @@ void main() {
     });
     await _pumpShell(tester);
     // The v2 active tab (boards) keeps focus; the pin became a tab.
-    expect(find.byKey(const ValueKey('view.tab.boards')), findsOneWidget);
+    expect(find.byKey(const ValueKey('view.tab.work')), findsOneWidget);
     expect(find.byKey(const ValueKey('view.tab.people')), findsOneWidget);
     final prefs = await SharedPreferences.getInstance();
     final decoded =
@@ -595,25 +593,79 @@ void main() {
   });
 
   group('phase 1d — the status edge + landing inbox + Models surface', () {
-    testWidgets('the edge renders the honest world line and the ONE-click '
-        'arm refuses by name when the artifact is absent', (
-      final tester,
-    ) async {
+    testWidgets('the edge stays quiet when resting and asks only when work '
+        'waits; the named refusal is verbatim', (final tester) async {
       final world = hermeticWorldState();
       await world.refresh();
       await _pumpShell(tester, worldState: world);
 
       expect(find.byKey(const ValueKey('shell.statusEdge')), findsOneWidget);
-      expect(find.text('world down'), findsOneWidget);
-      expect(find.byKey(const ValueKey('edge.arm')), findsOneWidget);
-      // A down world still names its other segments honestly.
+      // A fresh session has no process chip and no arm affordance.
+      expect(find.text('Agents off'), findsNothing);
+      expect(find.byKey(const ValueKey('edge.arm')), findsNothing);
       expect(find.text('mesh off'), findsOneWidget);
-      expect(find.text('attention: 0'), findsOneWidget);
+
+      world.debugAutoAnswerConsent = true;
+      world.debugTasksOverride = const [
+        WorldTaskRow(
+          taskId: 'task-1',
+          state: 'queued',
+          task: 'fix the shell test',
+          terminal: false,
+        ),
+      ];
+      world.notifyListeners();
+      await tester.pump();
+      expect(find.text('Agents off'), findsOneWidget);
+      expect(find.byKey(const ValueKey('edge.arm')), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('edge.arm')));
       await tester.pump();
-      expect(find.textContaining('arm failed'), findsOneWidget);
+      expect(find.textContaining('daemon_artifact_absent'), findsOneWidget);
       expect(world.armError, 'daemon_artifact_absent');
+      addTearDown(world.dispose);
+    });
+
+    testWidgets('the first real need shows exactly ONE consent decision; '
+        '"Not now" spawns nothing', (final tester) async {
+      final world = hermeticWorldState();
+      world.debugTasksOverride = const [
+        WorldTaskRow(
+          taskId: 'task-1',
+          state: 'queued',
+          task: 'fix the shell test',
+          terminal: false,
+        ),
+      ];
+      await world.refresh();
+      await _pumpShell(tester, worldState: world);
+      await tester.pump();
+
+      await tester.tap(find.byKey(const ValueKey('edge.arm')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('agents.consent')), findsOneWidget);
+      expect(find.text('Turn on agents?'), findsOneWidget);
+      expect(find.text('Not now'), findsOneWidget);
+      // A second real need while the sheet is open reuses the SAME
+      // decision — never two stacked consent sheets.
+      world.debugTasksOverride = const [
+        WorldTaskRow(
+          taskId: 'task-2',
+          state: 'queued',
+          task: 'another',
+          terminal: false,
+        ),
+      ];
+      world.notifyListeners();
+      await tester.pump();
+      expect(find.byKey(const ValueKey('agents.consent')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('agents.consent.notNow')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('agents.consent')), findsNothing);
+      expect(world.agentsWaitReason, 'agents_consent_declined');
+      expect(world.daemonLive, isFalse);
+      expect(world.armError, isNull);
       addTearDown(world.dispose);
     });
 
@@ -623,7 +675,7 @@ void main() {
       await world.refresh();
       await _pumpShell(tester, worldState: world);
 
-      expect(find.text('world live'), findsOneWidget);
+      expect(find.text('Agents ready'), findsOneWidget);
       expect(find.text('no palette declared'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('edge.backend')));
       await tester.pump();
@@ -641,14 +693,14 @@ void main() {
       final world = hermeticWorldState(daemonLive: true);
       await world.refresh();
       await _pumpShell(tester, worldState: world);
-      await _openViaPicker(tester, 'newtab.entry.boards');
-      expect(find.byKey(const ValueKey('view.tab.boards')), findsOneWidget);
+      await _openViaPicker(tester, 'newtab.entry.work');
+      expect(find.byKey(const ValueKey('view.tab.work')), findsOneWidget);
 
       await tester.tap(find.byKey(const ValueKey('edge.attention')));
       await tester.pump();
       // The world face tab is focused again — the boards TAB survives
       // (tabs are never destroyed by navigation).
-      expect(find.byKey(const ValueKey('view.tab.boards')), findsOneWidget);
+      expect(find.byKey(const ValueKey('view.tab.work')), findsOneWidget);
       expect(
         find.byKey(const ValueKey('view.tab.conversations')),
         findsOneWidget,
@@ -725,11 +777,17 @@ void main() {
       await worldState.refresh();
       await _pumpShell(tester, service: service, worldState: worldState);
 
-      // No thread open: the void became the inbox — and a down daemon
-      // arms from there too (the first-session script's step 1).
+      // No thread open: the void became the inbox. A down world is a
+      // quiet line — no standing "Turn on" until real work waits.
       expect(find.byKey(const ValueKey('shell.landingInbox')), findsOneWidget);
       expect(find.byKey(const ValueKey('inbox.arm')), findsOneWidget);
-      expect(find.byKey(const ValueKey('inbox.arm.button')), findsOneWidget);
+      expect(
+        find.text(
+          'Agents are off. Turn them on when you want to delegate work.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('inbox.arm.button')), findsNothing);
       addTearDown(worldState.dispose);
     });
   });
@@ -770,14 +828,15 @@ void main() {
       addTearDown(world.dispose);
     });
 
-    testWidgets('the boards view hosts the planning board; the mesh settle '
-        'section stays absent without a live replica (phase 3c)', (
+    testWidgets('the boards id is retired by absorption: it renders the '
+        'Work view, and the picker offers Work only (LA ADR 0040)', (
       final tester,
     ) async {
       await _pumpShell(tester);
-      await _openViaPicker(tester, 'newtab.entry.boards');
-      expect(find.byType(BoardView), findsOneWidget);
-      expect(find.byKey(const ValueKey('boards.meshTasks')), findsNothing);
+      expect(find.byKey(const ValueKey('newtab.entry.boards')), findsNothing);
+      await _openViaPicker(tester, 'newtab.entry.work', scroll: true);
+      expect(find.byType(WorkView), findsOneWidget);
+      expect(find.byKey(const ValueKey('work.view')), findsOneWidget);
     });
 
     testWidgets('the threads view lists the realm threads through the '
@@ -812,10 +871,7 @@ void main() {
       // foundation-vars invariant runs before tearDowns.
       try {
         await _pumpShell(tester);
-        expect(
-          find.byKey(const ValueKey('rail.lightsGutter')),
-          findsOneWidget,
-        );
+        expect(find.byKey(const ValueKey('rail.lightsGutter')), findsOneWidget);
         // The gutter rides INSIDE the rail (the leftmost chrome).
         expect(
           find.descendant(
@@ -842,18 +898,10 @@ void main() {
         'rooms column head is gutter-free', (final tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
       try {
-        SharedPreferences.setMockInitialValues({
-          'shell.rooms.docked': true,
-        });
+        SharedPreferences.setMockInitialValues({'shell.rooms.docked': true});
         await _pumpShell(tester);
-        expect(
-          find.byKey(const ValueKey('shell.roomsColumn')),
-          findsOneWidget,
-        );
-        expect(
-          find.byKey(const ValueKey('rail.lightsGutter')),
-          findsOneWidget,
-        );
+        expect(find.byKey(const ValueKey('shell.roomsColumn')), findsOneWidget);
+        expect(find.byKey(const ValueKey('rail.lightsGutter')), findsOneWidget);
         // The column's head no longer carries the lights (the retired
         // law's WindowDragRegion gutter is gone from the column).
         expect(
@@ -871,10 +919,7 @@ void main() {
     testWidgets('off macOS the rail keeps its quiet 8px head (no '
         'gutter)', (final tester) async {
       await _pumpShell(tester);
-      expect(
-        find.byKey(const ValueKey('rail.lightsGutter')),
-        findsNothing,
-      );
+      expect(find.byKey(const ValueKey('rail.lightsGutter')), findsNothing);
       expect(find.byKey(const ValueKey('shell.actionBar')), findsOneWidget);
     });
   });

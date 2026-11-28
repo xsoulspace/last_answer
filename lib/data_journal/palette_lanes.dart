@@ -165,9 +165,13 @@ bool isLoopbackEndpoint(final String baseUrl) {
       url.contains('://[::1]');
 }
 
-/// The class of a DECLARED provider (transport + endpoint law).
-LaneClass classOfProvider(final String transport, final String baseUrl) =>
-    isLoopbackEndpoint(baseUrl) ? LaneClass.localServer : LaneClass.remote;
+/// The class of a DECLARED provider (transport + endpoint law). A
+/// `local` provider is the composition-root's builtin lane: no URL, no
+/// secret, and it belongs with the on-device models — never "remote".
+LaneClass classOfProvider(final String transport, final String baseUrl) {
+  if (transport == 'local') return LaneClass.onDevice;
+  return isLoopbackEndpoint(baseUrl) ? LaneClass.localServer : LaneClass.remote;
+}
 
 /// The class of a composition-root builtin (through the lane mirror).
 LaneClass classOfBuiltin(final BuiltinLaneFamily family) => switch (family) {

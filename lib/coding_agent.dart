@@ -3,7 +3,7 @@
 /// now lives in `journal/` (realm services over the journal), `chat/` (the
 /// chat experience), `ecs_plugins/` (per-plugin ecsly integrations),
 /// `data_agents/` (the agent APIs: harness, ACP, subscriptions, product ops)
-/// and `ui_inspector/` / `ui_boards/` / `ui_documents/` (surfaces). New code
+/// and `ui_inspector/` / `ui_work/` / `ui_documents/` (surfaces). New code
 /// goes to those homes; this barrel only keeps existing callers compiling.
 library;
 

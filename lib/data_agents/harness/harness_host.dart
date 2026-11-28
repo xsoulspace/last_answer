@@ -3,14 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dart_acp_toolkit/dart_acp_toolkit.dart';
-// ADR 0036: composition root is xsoulspace_agentic_afm; the FFI client
-// stays in xsoulspace_inference_apple_foundation.
-import 'package:xsoulspace_agentic_host/xsoulspace_agentic_host.dart'
-    show
-        InferenceClientBinding,
-        JevClientBinding,
-        NativeTextClientBinding,
-        appleFoundationBinding;
 import 'package:xsoulspace_agentic_harness/xsoulspace_agentic_harness.dart';
 // ADR 0026: the in-process ACP transport lives in the HOST package
 // (HarnessEmbed); this module keeps product-side policy only: config

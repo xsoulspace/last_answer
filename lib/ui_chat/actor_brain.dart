@@ -91,6 +91,15 @@ abstract interface class ActorBrain {
     required String system,
     required List<BrainTurn> turns,
   });
+
+  /// Optional token-level stream for conversational callers. A brain that
+  /// cannot stream keeps the null answer and the caller falls back to the
+  /// awaited [generate]. Deltas are presentation-clean; the caller still
+  /// writes ONE durable final beat.
+  Stream<String>? streamGenerate({
+    required String system,
+    required List<BrainTurn> turns,
+  });
 }
 
 /// The local part of a `local:` brainRef, parsed.
@@ -733,6 +742,33 @@ final class _LocalCastBrain implements ActorBrain {
       rethrow;
     }
   }
+
+  @override
+  Stream<String> streamGenerate({
+    required String system,
+    required List<BrainTurn> turns,
+  }) {
+    final controller = StreamController<String>.broadcast();
+    unawaited(() async {
+      try {
+        await _engineHost.generate(
+          cast: cast,
+          system: system,
+          turns: turns,
+          temperature: temperature,
+          repetitionPenalty: repetitionPenalty,
+          loraPath: loraPath,
+          loraScale: loraScale,
+          onDelta: controller.add,
+        );
+        await controller.close();
+      } on Object catch (error) {
+        controller.addError(error);
+        await controller.close();
+      }
+    }());
+    return controller.stream;
+  }
 }
 
 final class OpenRouterBrain implements ActorBrain {
@@ -766,6 +802,12 @@ final class OpenRouterBrain implements ActorBrain {
       defaultModel: model,
     );
   }
+
+  @override
+  Stream<String>? streamGenerate({
+    required String system,
+    required List<BrainTurn> turns,
+  }) => null;
 
   @override
   Future<String> generate({
@@ -815,6 +857,12 @@ final class SubscriptionBrain implements ActorBrain {
   String get label => brainModelLabel(id: providerId, model: model);
 
   InferenceClient _effectiveClient() => _client ??= createClient();
+
+  @override
+  Stream<String>? streamGenerate({
+    required String system,
+    required List<BrainTurn> turns,
+  }) => null;
 
   @override
   Future<String> generate({
@@ -879,6 +927,12 @@ final class PaletteCastBrain implements ActorBrain {
       httpClient: httpClient as http.Client?,
     );
   }
+
+  @override
+  Stream<String>? streamGenerate({
+    required String system,
+    required List<BrainTurn> turns,
+  }) => null;
 
   @override
   Future<String> generate({
@@ -950,7 +1004,10 @@ String _checkedResult(InferenceResult<InferenceResponse> result) {
       error?.message ?? 'no message',
     );
   }
-  return result.data?.rawOutput ?? '';
+  // The core already cleaned ChatML tokens, think spans and tool envelopes
+  // out of `presentationText`; the verbatim `rawOutput` is evidence, not an
+  // answer. Sending raw text to a beat is how `<|endoftext|>` leaked live.
+  return result.data?.presentationText ?? result.data?.rawOutput ?? '';
 }
 
 /// Maps the engine isolate's reply to text or the typed brain errors.
@@ -984,9 +1041,11 @@ Map<String, Object?> _engineRequest({
   required double? repetitionPenalty,
   String? loraPath,
   double loraScale = 1.0,
+  bool stream = false,
 }) => <String, Object?>{
   'id': id,
   'op': 'generate',
+  'stream': stream,
   'cast': cast,
   'system': system,
   'turns': [
@@ -1189,6 +1248,43 @@ final class BrainEngineServer {
           return _engineFailure(id, 'lora_attach_failed', '$error');
         }
       }
+      // Token-level stream for the live typing line. The durable answer
+      // stays ONE map at the end; deltas are presentation-only events and
+      // never become beats. A client without native streaming keeps the
+      // awaited path below.
+      if (request['stream'] == true && client is MlxNativeTextClient) {
+        try {
+          final buffer = StringBuffer();
+          await for (final slice in client.streamText(
+            _renderRequest(
+              system: '${request['system'] ?? ''}',
+              turns: [
+                for (final raw
+                    in (request['turns'] as List? ?? const <Object?>[]))
+                  _turnFromJson(raw),
+              ],
+              temperature: switch (request['temperature']) {
+                final num value => value.toDouble(),
+                _ => null,
+              },
+              repetitionPenalty: switch (request['repetitionPenalty']) {
+                final num value => value.toDouble(),
+                _ => null,
+              },
+            ),
+          )) {
+            buffer.write(slice);
+            _replies.send(<String, Object?>{'id': id, 'delta': slice});
+          }
+          return <String, Object?>{
+            'id': id,
+            'ok': true,
+            'text': buffer.toString(),
+          };
+        } on StateError {
+          // Named `stream_unavailable`: fall through to the awaited path.
+        }
+      }
       final result = await client.infer(
         _renderRequest(
           system: '${request['system'] ?? ''}',
@@ -1224,7 +1320,7 @@ final class BrainEngineServer {
       return <String, Object?>{
         'id': id,
         'ok': true,
-        'text': result.data?.rawOutput ?? '',
+        'text': result.data?.presentationText ?? result.data?.rawOutput ?? '',
       };
     } on BrainUnavailable catch (error) {
       return <String, Object?>{
@@ -1339,6 +1435,7 @@ final class _EngineIsolateHost {
   static final _EngineIsolateHost instance = _EngineIsolateHost._();
 
   final _pending = <int, Completer<Map<String, Object?>>>{};
+  final _deltas = <int, void Function(String)>{};
   var _nextId = 1;
   SendPort? _enginePort;
   Completer<SendPort>? _starting;
@@ -1351,11 +1448,13 @@ final class _EngineIsolateHost {
     required double? repetitionPenalty,
     String? loraPath,
     double loraScale = 1.0,
+    void Function(String)? onDelta,
   }) async {
     final enginePort = await _ensureStarted();
     final id = _nextId++;
     final done = Completer<Map<String, Object?>>();
     _pending[id] = done;
+    if (onDelta != null) _deltas[id] = onDelta;
     enginePort.send(
       _engineRequest(
         id: id,
@@ -1366,9 +1465,14 @@ final class _EngineIsolateHost {
         repetitionPenalty: repetitionPenalty,
         loraPath: loraPath,
         loraScale: loraScale,
+        stream: onDelta != null,
       ),
     );
-    return done.future;
+    try {
+      return await done.future;
+    } finally {
+      _deltas.remove(id);
+    }
   }
 
   Future<SendPort> _ensureStarted() {
@@ -1387,6 +1491,12 @@ final class _EngineIsolateHost {
           final int id => id,
           _ => null,
         };
+        // A streaming delta is NOT a completion: forward it and keep
+        // the request pending until the final map arrives.
+        if (id != null && message['delta'] is String) {
+          _deltas[id]?.call(message['delta']! as String);
+          return;
+        }
         final pending = id == null ? null : _pending.remove(id);
         pending?.complete(Map<String, Object?>.from(message));
       }

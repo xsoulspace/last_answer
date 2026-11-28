@@ -5,7 +5,6 @@
 /// that process is up.
 library;
 
-import 'package:lastanswer/data_agents/acp/acp_shot_cut.dart';
 import 'package:xsoulspace_agentic_harness/xsoulspace_agentic_harness.dart';
 
 /// Journal collection of ACP shot bindings.

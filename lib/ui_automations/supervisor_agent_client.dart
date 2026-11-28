@@ -131,6 +131,8 @@ abstract interface class SupervisorAgentClient {
     required String requestId,
     String? modelId,
     List<String>? addressees,
+    String? title,
+    String? definitionOfDone,
   });
 
   /// Reads the durable state of an admitted task.
@@ -201,6 +203,8 @@ final class HarnessWorldAgentClient implements SupervisorAgentClient {
     required final String requestId,
     final String? modelId,
     final List<String>? addressees,
+    final String? title,
+    final String? definitionOfDone,
   }) async {
     final result = await _invoke('task', {
       'op': 'create',
@@ -209,6 +213,11 @@ final class HarnessWorldAgentClient implements SupervisorAgentClient {
       'purpose': 'coding',
       if (modelId != null && modelId.isNotEmpty) 'modelId': modelId,
       if (addressees != null && addressees.isNotEmpty) 'addressees': addressees,
+      // The item's own line and its definition of done ride the same
+      // admission (LA ADR 0040): nothing of the work is left behind.
+      if (title != null && title.isNotEmpty) 'title': title,
+      if (definitionOfDone != null && definitionOfDone.isNotEmpty)
+        'definitionOfDone': definitionOfDone,
     });
     if (result['ok'] != true) {
       throw SupervisorAgentRefusal(_bounceOf(result) ?? 'task_create_refused');

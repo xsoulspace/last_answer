@@ -49,10 +49,7 @@ Future<RealmChatService> _hermeticService(final WidgetTester tester) async {
       role: 'researcher',
       systemPrompt: 'You are Toby, a careful researcher.',
     ))!;
-    await service.createChannel(
-      'guild',
-      memberIds: <String>[toby.actorId],
-    );
+    await service.createChannel('guild', memberIds: <String>[toby.actorId]);
   });
   return service;
 }
@@ -79,7 +76,8 @@ Future<void> _pumpShell(
           // The kit overlay host (same shape as last_answer_app.dart):
           // LaTooltip/LaMenuAnchor/LaSelect below need a Portal ancestor.
           builder: (final context, final child) =>
-              Portal(child: child ?? const SizedBox.shrink()),locale: const Locale('en'),
+              Portal(child: child ?? const SizedBox.shrink()),
+          locale: const Locale('en'),
           localizationsDelegates: S.localizationsDelegates,
           supportedLocales: S.supportedLocales,
           home: Scaffold(
@@ -150,9 +148,7 @@ void main() {
   testWidgets('a people row tap opens the actor:<id> info tab in a '
       'split: facts, editor and grants render', (final tester) async {
     final service = await _hermeticService(tester);
-    final actorId = service
-        .roster!
-        .all
+    final actorId = service.roster!.all
         .firstWhere((final actor) => actor.kind != ActorKind.human)
         .actorId;
     await _pumpShell(tester, service: service);
@@ -171,18 +167,24 @@ void main() {
     expect(find.byKey(ValueKey('pane.leaf.$surfaceId')), findsOneWidget);
     expect(find.byKey(const ValueKey('actor.info')), findsOneWidget);
 
-    // The read-only facts block: journal field names, verbatim values.
+    // ONE mono facts line; the verbatim field names hide behind Details
+    // (a user-facing word, never "journal facts").
     expect(find.byKey(const ValueKey('actor.info.facts')), findsOneWidget);
     expect(
-      tester.widget<Text>(
-        find.byKey(const ValueKey('actor.info.fact.kind')),
-      ).data,
-      'model',
+      tester.widget<Text>(find.byKey(const ValueKey('actor.info.facts'))).data,
+      contains('model'),
     );
+    expect(find.byKey(const ValueKey('actor.info.details')), findsOneWidget);
     expect(
-      tester.widget<Text>(
-        find.byKey(const ValueKey('actor.info.fact.actorId')),
-      ).data,
+      find.byKey(const ValueKey('actor.info.fact.kind')),
+      findsNothing,
+    );
+    await tester.tap(find.byKey(const ValueKey('actor.info.details')));
+    await tester.pump();
+    expect(
+      tester
+          .widget<Text>(find.byKey(const ValueKey('actor.info.fact.actorId')))
+          .data,
       actorId,
     );
 
@@ -193,11 +195,11 @@ void main() {
       tester.widget<LaField>(nameField).controller?.text,
       'Toby Researcher',
     );
+    expect(find.byKey(const ValueKey(actorEditorPersonaKey)), findsOneWidget);
     expect(
-      find.byKey(const ValueKey(actorEditorPersonaKey)),
+      find.byKey(ValueKey('actor.avatar.trigger.$actorId')),
       findsOneWidget,
     );
-    expect(find.byKey(const ValueKey('actor.info.save')), findsOneWidget);
 
     // The channel membership computed from service.channels.
     final channelId = service.channels.first.channelId;
@@ -208,10 +210,7 @@ void main() {
 
     // The grants section renders the hermetic world's named absence
     // (or rows, once a grant exists) — after its real-IO reload drains.
-    expect(
-      find.byKey(const ValueKey('shell.people.access')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('shell.people.access')), findsOneWidget);
     await _drain(tester);
     final settled =
         find
@@ -226,9 +225,9 @@ void main() {
             .byWidgetPredicate(
               (final widget) =>
                   widget.key is ValueKey &&
-                  (widget.key! as ValueKey).value
-                      .toString()
-                      .startsWith('shell.people.access.grant.'),
+                  (widget.key! as ValueKey).value.toString().startsWith(
+                    'shell.people.access.grant.',
+                  ),
             )
             .evaluate()
             .isNotEmpty;
@@ -242,9 +241,7 @@ void main() {
   testWidgets('an edit persists through updateActor and a membership '
       'row routes to its channel tab', (final tester) async {
     final service = await _hermeticService(tester);
-    final actorId = service
-        .roster!
-        .all
+    final actorId = service.roster!.all
         .firstWhere((final actor) => actor.kind != ActorKind.human)
         .actorId;
     await _pumpShell(tester, service: service);
@@ -255,21 +252,17 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
 
-    // Edit the name; Save rides the EXISTING service verb.
+    // Edit the name; the debounce rides the EXISTING service verb (no Save).
     await tester.enterText(
       find.byKey(const ValueKey(actorEditorNameKey)),
       'Toby Renamed',
     );
     await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('actor.info.save')));
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
     // updateActor writes the durable world record — real IO, drained
     // inside the test (an unresolved store future poisons the next).
     await _drain(tester);
-    expect(
-      service.roster!.get(actorId)!.displayName,
-      'Toby Renamed',
-    );
+    expect(service.roster!.get(actorId)!.displayName, 'Toby Renamed');
     // The tab title is a live projection (never cached): the renamed
     // actor retitles its open tab.
     expect(find.text('Toby Renamed'), findsWidgets);
@@ -280,10 +273,7 @@ void main() {
     await tester.tap(find.byKey(ValueKey('actor.info.channel.$channelId')));
     await tester.pump();
     await _drain(tester);
-    expect(
-      find.byKey(ValueKey('view.tab.channel:$channelId')),
-      findsOneWidget,
-    );
+    expect(find.byKey(ValueKey('view.tab.channel:$channelId')), findsOneWidget);
     expect(service.activeThreadId, isNotNull);
 
     FocusManager.instance.primaryFocus?.unfocus();
@@ -342,7 +332,10 @@ void main() {
     expect(find.byKey(const ValueKey('actor.info.retired')), findsOneWidget);
     expect(find.byKey(const ValueKey('actor.info.revive')), findsOneWidget);
     expect(find.byKey(const ValueKey('actor.info.remove')), findsNothing);
-    expect(find.byKey(const ValueKey('actor.info.save')), findsNothing);
+    expect(
+      find.byKey(const ValueKey('actor.avatar.trigger.toby-researcher')),
+      findsNothing,
+    );
 
     // The revival: the marks come off, the identity re-adopts, and the
     // SAME surface re-renders live — the editor and the actor-equality
@@ -354,11 +347,11 @@ void main() {
     await _drain(tester);
     expect(service.roster!.get('toby-researcher'), isNotNull);
     expect(service.retiredInfo('toby-researcher'), isNull);
+    expect(find.byKey(const ValueKey('actor.info.retired')), findsNothing);
     expect(
-      find.byKey(const ValueKey('actor.info.retired')),
-      findsNothing,
+      find.byKey(const ValueKey('actor.avatar.trigger.toby-researcher')),
+      findsOneWidget,
     );
-    expect(find.byKey(const ValueKey('actor.info.save')), findsOneWidget);
     expect(find.byKey(const ValueKey('actor.info.remove')), findsOneWidget);
 
     FocusManager.instance.primaryFocus?.unfocus();

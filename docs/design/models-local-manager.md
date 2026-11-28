@@ -399,9 +399,12 @@ models order is still unmanageable — no possible to add/remove models
 - **The Local models section is BACK** as its own visible block (bar +
   policy + every checkpoint as a full row with Download/Load/Unload +
   ⋯ Details/Delete + fit reasons). The v4 folding hid the provisioning
-  behind chip-taps — a mistake; the ladder row's inline lifecycle stays
-  (readiness at the priority position) but the CATALOG is the canonical
-  provisioning surface again, budget bar leading.
+  behind chip-taps — a mistake; the CATALOG is the canonical provisioning
+  surface again, budget bar leading. **v7 (2026-11-28):** the ladder became
+  the brain spreadsheet and its inline lifecycle copy was REMOVED —
+  Download/Load/Unload and the status word now live only on the checkpoint
+  row; the spreadsheet row names the brain and shows one State word.
+  No second provisioning surface.
 - **The ladder is manageable**: "+ Add model" on the section header
   (provider picker over the declared providers + model id → the cast id
   slugs from the model) declares a generative cast at the ladder's foot

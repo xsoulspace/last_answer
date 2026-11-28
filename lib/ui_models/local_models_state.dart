@@ -159,11 +159,7 @@ List<MlxModelCatalogEntry> familyEntriesForCast(
 /// lane chip in the catalog footer — the row IS the model's place, and
 /// a second chip was the model's name twice. AFM stays a chip: it has
 /// no lifecycle and no catalog row (the Apple edge case).
-const Set<String> kCatalogOwnedBuiltinRungs = <String>{
-  'qwen',
-  'lfm',
-  'laya',
-};
+const Set<String> kCatalogOwnedBuiltinRungs = <String>{'qwen', 'lfm', 'laya'};
 
 /// The entry's candidate BRAIN cast names (2026-11-18 ledger law): the
 /// discovery ref the brain grammar speaks (`qwen3.5-0.8b` — lowercased,
@@ -292,10 +288,10 @@ final class LocalModelsState extends ChangeNotifier {
   String? get error => _error;
   String? _error;
 
-  /// The freshest sensed memory facts (2026-11-18 budget law): read at
-  /// the last refresh, never carried past one refresh cycle — available
-  /// memory is exactly the fact that changes between a refused load and
-  /// the one that passes, so the bar re-senses on every refresh.
+  /// The freshest sensed memory facts (2026-11-28 on-demand law): read
+  /// when the Models surface opens and after every local row verb — never
+  /// on a periodic timer. The package's short [MemoryFacts.cacheTtl]
+  /// coalesces a burst of on-demand reads into one spawn set.
   MemoryFacts? get memoryFacts => _memoryFacts;
   MemoryFacts? _memoryFacts;
 
@@ -315,8 +311,6 @@ final class LocalModelsState extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    _budgetTimer?.cancel();
-    _budgetTimer = null;
     super.dispose();
   }
 
@@ -335,6 +329,10 @@ final class LocalModelsState extends ChangeNotifier {
       _readLoaded(entry);
     }
     await refreshBudget();
+    // Install/loaded facts were re-probed here too — those are NOT in the
+    // budget cursor, so a budget-only no-change guard must not swallow a
+    // refresh's rebuild. Always rebuild after a full refresh.
+    _notify();
   }
 
   /// Re-read one entry's loaded fact off the runtime lane (absent lane
@@ -345,12 +343,11 @@ final class LocalModelsState extends ChangeNotifier {
     _loaded[localModelRefName(entry)] = runtime.isLoaded(entry);
   }
 
-  /// The budget half of a refresh: read [MemoryFacts] fresh and
-  /// recompute every entry's fit verdict over it. Fresh EVERY call —
-  /// the facts never outlive one refresh cycle (the sensor-absent case
-  /// lands as the unknown verdict, the UI's honest degraded line).
-  /// Re-entrant calls coalesce (the poller and a verb's refresh may
-  /// race; the sensor never runs twice concurrently).
+  /// The budget half of a refresh: read [MemoryFacts] and recompute every
+  /// entry's fit verdict over it. The sensor-absent case lands as the
+  /// unknown verdict, the UI's honest degraded line. Re-entrant calls
+  /// coalesce (a surface open and a verb's refresh may race; the sensor
+  /// never runs twice concurrently).
   Future<void> refreshBudget() async {
     if (_budgetRefreshing) return;
     _budgetRefreshing = true;
@@ -361,7 +358,31 @@ final class LocalModelsState extends ChangeNotifier {
     }
   }
 
+  /// A compact cursor over everything the budget surface renders: the
+  /// sensed numbers plus each entry's fit verdict. Two refreshes that
+  /// land on the same facts produce the same cursor, so [_notify] is
+  /// skipped — the Models surface must not rebuild for no new truth.
+  String _budgetCursor() {
+    final facts = _memoryFacts;
+    final cursor = StringBuffer()
+      ..write(facts?.availableMegabytes)
+      ..write('/')
+      ..write(facts?.totalMegabytes)
+      ..write('/');
+    for (final entry in catalog) {
+      final fit = _fits[localModelRefName(entry)];
+      cursor
+        ..write(fit?.unknown)
+        ..write(fit?.fitsNow)
+        ..write(fit?.neverFits)
+        ..write(fit?.missingMegabytes)
+        ..write(';');
+    }
+    return cursor.toString();
+  }
+
   Future<void> _refreshBudgetUnchecked() async {
+    final before = _budgetCursor();
     final facts = await _readMemoryFacts();
     _memoryFacts = facts;
     for (final entry in catalog) {
@@ -371,32 +392,31 @@ final class LocalModelsState extends ChangeNotifier {
         weightsBytes: entry.approxDownloadBytes,
       );
     }
+    if (_budgetCursor() == before) return;
     _notify();
   }
 
-  /// The periodic budget re-sense (2026-11-18 v3 realtime law): the
-  /// pane-visible cadence that keeps the bar honest WHILE a chat runs —
-  /// available memory is exactly the fact that changes under a live
-  /// model, and the verb-triggered refresh alone let the bar go stale
-  /// minutes into a session. Coalesced through [refreshBudget]; no-op
-  /// under the flutter test VM (the same law as the sensor — no hidden
-  /// timers in the test lane).
-  static const Duration kBudgetPollInterval = Duration(seconds: 2);
-  Timer? _budgetTimer;
   bool _budgetRefreshing = false;
 
-  void startBudgetPolling({final Duration interval = kBudgetPollInterval}) {
-    if (Platform.environment.containsKey('FLUTTER_TEST')) return;
-    _budgetTimer?.cancel();
-    _budgetTimer = Timer.periodic(interval, (_) {
-      unawaited(refreshBudget());
-    });
+  /// ON-DEMAND budget refresh (2026-11-28 redesign): the Models surface
+  /// calls this when it opens; every local row verb re-senses too (below).
+  /// There is deliberately NO periodic timer — macOS has no memory push
+  /// stream, and the old 2s poller spawned three `vm_stat`/`sysctl`
+  /// processes each tick, a periodic-work source of the reported 1–2s UI
+  /// stutter. The package's [MemoryFacts.cacheTtl] coalesces any burst of
+  /// on-demand reads into ONE spawn set.
+  ///
+  /// The name is retained for API compatibility with the surface's
+  /// lifecycle hook (`models_view.dart` calls this on init); its owner may
+  /// rename it to [refreshBudget] without changing behavior. The interval
+  /// parameter is ignored — callers should not pass one.
+  void startBudgetPolling({final Duration? interval}) {
+    unawaited(refreshBudget());
   }
 
-  void stopBudgetPolling() {
-    _budgetTimer?.cancel();
-    _budgetTimer = null;
-  }
+  /// Compatibility no-op: there is no timer to stop. Retained so the
+  /// surface's dispose hook stays source-compatible.
+  void stopBudgetPolling() {}
 
   /// The row the budget bar's model segment tap highlights (the
   /// Apple-storage-bar click-through: segment → row). The pane owns
@@ -469,6 +489,9 @@ final class LocalModelsState extends ChangeNotifier {
       // guess (a just-downloaded entry is normally not loaded).
       _readLoaded(entry);
       _notify();
+      // On-demand budget re-sense (no poller): a user verb is a reason
+      // to re-read memory, coalesced by the package's short cache.
+      unawaited(refreshBudget());
     }
   }
 
@@ -491,6 +514,7 @@ final class LocalModelsState extends ChangeNotifier {
       _error = 'delete_refused';
     }
     _notify();
+    unawaited(refreshBudget());
   }
 
   /// The LOAD verb (2026-11-18 two-stage law; 2026-11-20 honesty +
@@ -525,6 +549,7 @@ final class LocalModelsState extends ChangeNotifier {
       _busyRefs.remove(ref);
       _states[ref] = _installer.stateOf(entry);
       _notify();
+      unawaited(refreshBudget());
     }
   }
 
@@ -551,6 +576,7 @@ final class LocalModelsState extends ChangeNotifier {
       _busyRefs.remove(ref);
       _states[ref] = _installer.stateOf(entry);
       _notify();
+      unawaited(refreshBudget());
     }
   }
 

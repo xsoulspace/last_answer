@@ -653,6 +653,13 @@
   "actorsEditTooltip": "Edit actor",
   "actorsSaveChanges": "Save changes",
   "actorsDiscardChanges": "Discard changes",
+  "actorsRevert": "Revert",
+  "actorsIdentitySection": "Identity",
+  "actorInfoDetails": "Details",
+  "modelsColModel": "Model",
+  "modelsColProvider": "Provider",
+  "modelsColBrain": "Brain",
+  "modelsColState": "State",
   "actorsPersonaLabel": "Persona prompt",
   "actorsPersonaHint": "Sent verbatim as the system prompt when this actor speaks; empty = synthesized from name and role.",
   "actorsTemperatureLabel": "Temperature",
@@ -729,30 +736,30 @@
   "unknownSurfaceTitle": "Unknown surface",
   "railViews": "Views",
   "railViewSwitchTooltip": "Switch view",
-  "statusEdgeWorldLive": "world live",
+  "statusEdgeWorldLive": "Agents ready",
   "@statusEdgeWorldLive": {
     "description": "Status edge: the ecsai daemon is live."
   },
-  "statusEdgeWorldLiveStale": "world live · binary stale",
+  "statusEdgeWorldLiveStale": "Agents ready · update needed",
   "@statusEdgeWorldLiveStale": {
     "description": "Status edge: daemon live but its binary predates the last build."
   },
-  "statusEdgeWorldDown": "world down",
+  "statusEdgeWorldDown": "Agents off",
   "@statusEdgeWorldDown": {
     "description": "Status edge: no daemon is live."
   },
-  "statusEdgeWorldArming": "world arming…",
+  "statusEdgeWorldArming": "Starting agents…",
   "@statusEdgeWorldArming": {
     "description": "Status edge: the supervised converge is running."
   },
-  "statusEdgeArmFailed": "arm failed · {reason}",
+  "statusEdgeArmFailed": "Couldn't start agents · {reason}",
   "@statusEdgeArmFailed": {
     "description": "Status edge: the converge failed, named.",
     "placeholders": {
       "reason": {}
     }
   },
-  "statusEdgeArm": "Arm",
+  "statusEdgeArm": "Turn on",
   "@statusEdgeArm": {
     "description": "Status edge: the one-click arm button."
   },
@@ -809,11 +816,11 @@
       "running": {}
     }
   },
-  "edgeArmWorld": "Arm world",
+  "edgeArmWorld": "Turn on agents",
   "@edgeArmWorld": {
     "description": "One-click daemon arm (G2)."
   },
-  "edgeArming": "Arming…",
+  "edgeArming": "Starting…",
   "@edgeArming": {
     "description": "The arm converge is running."
   },
@@ -853,15 +860,15 @@
   "@inboxAllow": {
     "description": "The deliberate allow action."
   },
-  "inboxWorldDown": "The ecsai world is not running",
+  "inboxWorldDown": "Agents are off. Turn them on when you want to delegate work.",
   "@inboxWorldDown": {
     "description": "Landing inbox: daemon-down row."
   },
-  "inboxWorldArming": "Arming the world…",
+  "inboxWorldArming": "Starting agents…",
   "@inboxWorldArming": {
     "description": "Landing inbox: converge running."
   },
-  "inboxWorldArmFailed": "Arm failed",
+  "inboxWorldArmFailed": "Couldn't start agents",
   "@inboxWorldArmFailed": {
     "description": "Landing inbox: converge failed."
   },
@@ -946,21 +953,21 @@
       }
     }
   },
-  "modelsDaemonLive": "daemon live",
+  "modelsDaemonLive": "Local helper running",
   "@modelsDaemonLive": {
     "description": "Models header fact."
   },
-  "modelsDaemonDown": "daemon down",
+  "modelsDaemonDown": "Local helper stopped",
   "@modelsDaemonDown": {
     "description": "Models header fact."
   },
-  "modelsSchedulerLive": "scheduler live",
-  "@modelsSchedulerLive": {
-    "description": "Models header fact: the supervised realm scheduler (delegation claimant) is running."
+  "modelsExecutorLive": "executor live",
+  "@modelsExecutorLive": {
+    "description": "Models header fact: an executor (the on-demand scheduler and its actors) is running."
   },
-  "modelsSchedulerDown": "scheduler down",
-  "@modelsSchedulerDown": {
-    "description": "Models header fact: no supervised realm scheduler — delegated tasks would sit queued."
+  "modelsExecutorIdle": "executor not running",
+  "@modelsExecutorIdle": {
+    "description": "Models header fact: no executor runs — the normal resting state; the resident daemon starts one when work may run."
   },
   "modelsTelemetry": "Recent dispatches",
   "@modelsTelemetry": {
@@ -1586,7 +1593,7 @@
   "@actorsHumanNameAutomatic": {
     "description": "Device human profile: the name is the account, not an actor field."
   },
-  "inboxQueuedReason": "queued - waiting for a scheduler: arm the world",
+  "inboxQueuedReason": "queued — agents are off; turn them on and a worker starts on demand",
   "@inboxQueuedReason": {
     "description": "Wave N5 2026-11-16 (task honesty: detail, cancel, queued reason)."
   },
@@ -2169,5 +2176,236 @@
   "actorInfoNowSection": "Now",
   "@actorInfoNowSection": {
     "description": "Actor info surface 2026-11-18: the live presence section's label (status word, narration, running tasks)."
+  },
+  "viewWorkTitle": "Work",
+  "@viewWorkTitle": {
+    "description": "The Work surface tab title: work items, the queue and the plans on one screen."
+  },
+  "workEmpty": "No work items yet. Create an idea, a goal or a task to begin.",
+  "@workEmpty": {
+    "description": "Work surface: the items list empty state."
+  },
+  "workNewItem": "New item",
+  "@workNewItem": {
+    "description": "Work surface: opens the new item sheet."
+  },
+  "workFilterOpen": "Open",
+  "@workFilterOpen": {
+    "description": "Work surface: the items filter showing open items only."
+  },
+  "workFilterAll": "All",
+  "@workFilterAll": {
+    "description": "Work surface: the items filter showing every item."
+  },
+  "workKindIdea": "Idea",
+  "@workKindIdea": {
+    "description": "Work surface: the idea item kind."
+  },
+  "workKindGoal": "Goal",
+  "@workKindGoal": {
+    "description": "Work surface: the goal item kind."
+  },
+  "workKindTask": "Task",
+  "@workKindTask": {
+    "description": "Work surface: the task item kind."
+  },
+  "workSectionItems": "Work items",
+  "@workSectionItems": {
+    "description": "Work surface: the items section label."
+  },
+  "workSectionQueue": "Queue",
+  "@workSectionQueue": {
+    "description": "Work surface: the durable queue board section label."
+  },
+  "workSectionPlans": "Plans",
+  "@workSectionPlans": {
+    "description": "Work surface: the planning cards section label."
+  },
+  "workHealth": "{running} running · {queued} queued · {waiting} waiting on you",
+  "@workHealth": {
+    "description": "Work surface header: queue health (ADR 0156).",
+    "placeholders": {
+      "running": {},
+      "queued": {},
+      "waiting": {}
+    }
+  },
+  "statusEdgeQueue": "{running} run · {queued} queued · {waiting} yours",
+  "@statusEdgeQueue": {
+    "description": "Status edge: queue health while work runs, waits or is addressed to the human.",
+    "placeholders": {
+      "running": {},
+      "queued": {},
+      "waiting": {}
+    }
+  },
+  "workNewTitle": "Title (one line, optional)",
+  "@workNewTitle": {
+    "description": "New item sheet: the title field placeholder."
+  },
+  "workNewBody": "What is the work?",
+  "@workNewBody": {
+    "description": "New item sheet: the body field placeholder."
+  },
+  "workNewDefinition": "Definition of done (optional)",
+  "@workNewDefinition": {
+    "description": "New item sheet: the definition-of-done field placeholder."
+  },
+  "workNewCreate": "Create",
+  "@workNewCreate": {
+    "description": "New item sheet: the create action."
+  },
+  "workNewDelegate": "Delegate",
+  "@workNewDelegate": {
+    "description": "New item sheet: delegate a task so an actor runs it under the resident daemon."
+  },
+  "workNewDelegateHint": "Delegate instead: an actor runs it under the resident daemon.",
+  "@workNewDelegateHint": {
+    "description": "New item sheet: what the delegate action does."
+  },
+  "workItemPost": "Post",
+  "@workItemPost": {
+    "description": "Item surface: post a contribution."
+  },
+  "workItemGuide": "Guide",
+  "@workItemGuide": {
+    "description": "Item surface: steer the executing cast (the creator channel)."
+  },
+  "workItemContributeHint": "Add a contribution: any reader may post.",
+  "@workItemContributeHint": {
+    "description": "Item surface: the contribution field placeholder."
+  },
+  "workItemStatus": "Set status",
+  "@workItemStatus": {
+    "description": "Item surface: apply the chosen status."
+  },
+  "workItemStatusReason": "Reason (optional)",
+  "@workItemStatusReason": {
+    "description": "Item surface: the status reason field placeholder."
+  },
+  "workItemAccept": "Accept",
+  "@workItemAccept": {
+    "description": "Item surface: a review verdict that accepts the work."
+  },
+  "workItemReject": "Reject",
+  "@workItemReject": {
+    "description": "Item surface: a review verdict that rejects the work."
+  },
+  "workItemVerdictNote": "Review note (optional)",
+  "@workItemVerdictNote": {
+    "description": "Item surface: the review verdict note field placeholder."
+  },
+  "workItemCancel": "Cancel the work",
+  "@workItemCancel": {
+    "description": "Item surface: the creator withdraws the work."
+  },
+  "workItemRetry": "Run again",
+  "@workItemRetry": {
+    "description": "Item surface: a new attempt on the item."
+  },
+  "workItemConfirmEffect": "Confirm the effect",
+  "@workItemConfirmEffect": {
+    "description": "Item surface: the owner decision that an unknown attempt did take effect."
+  },
+  "workItemDiscardRetry": "Discard and retry",
+  "@workItemDiscardRetry": {
+    "description": "Item surface: the owner decision that an unknown attempt is discarded."
+  },
+  "workItemAttempts": "Attempts",
+  "@workItemAttempts": {
+    "description": "Item surface: the attempts section label."
+  },
+  "workItemConversation": "Conversation",
+  "@workItemConversation": {
+    "description": "Item surface: the conversation section label."
+  },
+  "workItemNoBeats": "No beats yet.",
+  "@workItemNoBeats": {
+    "description": "Item surface: an item thread without beats."
+  },
+  "workItemLinks": "Links",
+  "@workItemLinks": {
+    "description": "Item surface: the links section label."
+  },
+  "workItemNotRunning": "Not running",
+  "@workItemNotRunning": {
+    "description": "Item surface: why a queued attempt is not running (ADR 0156)."
+  },
+  "workItemBlockedOn": "blocked on",
+  "@workItemBlockedOn": {
+    "description": "Item surface: the words before what blocks a blocked item."
+  },
+  "workItemSupersededBy": "superseded by",
+  "@workItemSupersededBy": {
+    "description": "Item surface: the words before a superseded item successor."
+  },
+  "workItemParent": "parent",
+  "@workItemParent": {
+    "description": "Item surface: the parent link label."
+  },
+  "workItemChildren": "children",
+  "@workItemChildren": {
+    "description": "Item surface: the children link label."
+  },
+  "workItemSuccessor": "Successor item id (for superseded)",
+  "@workItemSuccessor": {
+    "description": "Item surface: the successor field placeholder (a superseded task names its successor)."
+  },
+  "workItemGuideHint": "Steer the executing cast: the creator channel.",
+  "workFilterNeedsMe": "Needs me",
+  "workColumnOpen": "Open",
+  "workColumnProgress": "In progress",
+  "workColumnBlocked": "Blocked",
+  "workColumnDone": "Done",
+  "workLegacyRecord": "run record",
+  "workNewTrackOnly": "Track only — don't run",
+  "workNewTrackHint": "Tracked only: no actor will run this task.",
+  "workNewRunHint": "An actor runs this task under the resident daemon.",
+  "@workItemGuideHint": {
+    "description": "Item surface: what the guide button does (harness ADR 0154 section 3)."
+  },
+  "statusEdgeWork": "work",
+  "@statusEdgeWork": {
+    "description": "Status edge: the queue health segment semantic name."
+  },
+  "agentsConsentTitle": "Turn on agents?",
+  "@agentsConsentTitle": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsConsentBody": "A local helper can read and change the files you allow. It starts only when you agree.",
+  "@agentsConsentBody": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsConsentAllow": "Turn on",
+  "@agentsConsentAllow": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsConsentNotNow": "Not now",
+  "@agentsConsentNotNow": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsModeTitle": "Agent startup",
+  "@agentsModeTitle": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsModeWhenNeeded": "When needed",
+  "@agentsModeWhenNeeded": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsModeAlways": "Always on",
+  "@agentsModeAlways": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsModeOff": "Off",
+  "@agentsModeOff": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsUnavailableHere": "Agents are unavailable here",
+  "@agentsUnavailableHere": {
+    "description": "Human words for the agents consent/startup chrome."
+  },
+  "agentsLocalHelper": "Local helper",
+  "@agentsLocalHelper": {
+    "description": "Human words for the agents consent/startup chrome."
   }
 }

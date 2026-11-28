@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:lastanswer/common_imports.dart';
 // The guarded external-worlds attach: VM reads real manifests (dart:io);
 // web answers honest absence (stub). Never a compile error on web.
@@ -59,7 +61,7 @@ class WorldInspectorPane extends StatefulWidget {
   const WorldInspectorPane({
     super.key,
     this.registry,
-    this.pollInterval = const Duration(milliseconds: 500),
+    this.pollInterval = const Duration(seconds: 30),
     this.expandedHeight = 360.0,
     this.showScene = true,
     this.binding,
@@ -71,6 +73,11 @@ class WorldInspectorPane extends StatefulWidget {
   /// the doc surfaces register under).
   final HarnessSessionRegistry? registry;
 
+  /// The named SAFETY fallback period (30s by default), not a UI cadence.
+  /// Live updates are event-driven: the journal-backed [WorldStateService]
+  /// notifier and explicit surface events (expand/bind). Sources that
+  /// cannot notify (a bound HTTP facade) get this long safety sample.
+  /// Tests shorten it for deterministic sampling.
   final Duration pollInterval;
 
   /// Finite heights retain the embedded pane size. Infinity fills the bounded
@@ -138,6 +145,14 @@ class _WorldInspectorPaneState extends State<WorldInspectorPane> {
   /// one verb grammar executes it). Null = the palette opens unfiltered.
   String? _paletteSeed;
   InspectorTrace? _trace;
+
+  /// The signature of the last sample that actually landed, keyed by
+  /// source. A re-sample that is value-equal fires NO setState.
+  String? _lastSampleSignature;
+
+  /// The journal-backed notifier that wakes in-process samples (ADR 0117:
+  /// the shared watch stream). Null when the pane is mounted without one.
+  WorldStateService? _worldState;
   RegistrySource? _source;
   Timer? _timer;
 
@@ -174,9 +189,43 @@ class _WorldInspectorPaneState extends State<WorldInspectorPane> {
     _source = RegistrySource(registry: _registry);
     WorldInspectorPane.externalOverride.addListener(_onExternalChanged);
     _rebinding(widget.binding, null);
+    // One honest sample on open (even collapsed/unbound — the headless
+    // projection must describe the world, test and debug surfaces alike).
     _poll();
-    _timer = Timer.periodic(widget.pollInterval, (_) => _poll());
+    // Named long safety fallback: a bound HTTP facade and an in-process
+    // registry that writes no journal beats have no notifier to subscribe
+    // to. The PRIMARY wake is [WorldStateService] below; the old 500ms
+    // setState poll was a periodic-work source of the reported stutter,
+    // so this timer is 30s and skips entirely when nothing is watching.
+    _timer = Timer.periodic(widget.pollInterval, (_) {
+      if (!_expanded && !_hasExternalSource) return;
+      _poll();
+    });
   }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final worldState = context.read<WorldStateService?>();
+    if (identical(worldState, _worldState)) return;
+    _worldState?.removeListener(_onWorldChanged);
+    _worldState = worldState;
+    worldState?.addListener(_onWorldChanged);
+  }
+
+  /// Event-driven re-sample from the journal-backed world notifier: one
+  /// append lands one sample instead of a cadence of blind polls.
+  void _onWorldChanged() {
+    if (!mounted || (!_expanded && !_hasExternalSource)) return;
+    _poll();
+  }
+
+  /// True when the pane is bound to a world — the doc's binding or the
+  /// debug verb's external override. An unbound COLLAPSED pane has no
+  /// visible trace to keep fresh, so it skips the safety wakes.
+  bool get _hasExternalSource =>
+      widget.binding != null ||
+      WorldInspectorPane.externalOverride.value != null;
 
   /// Re-resolves the device-local trust for a (new) binding.
   void _rebinding(final WorldBindingModel? next, final Object? _) {
@@ -197,11 +246,16 @@ class _WorldInspectorPaneState extends State<WorldInspectorPane> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.binding != widget.binding) {
       _rebinding(widget.binding, null);
+      _poll();
     }
   }
 
   void _onExternalChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    // Setting or CLEARING the override changes the source: sample it now
+    // instead of waiting for the long safety tick.
+    _poll();
   }
 
   /// Source precedence: the doc's binding first (the doc chose its
@@ -222,6 +276,7 @@ class _WorldInspectorPaneState extends State<WorldInspectorPane> {
       WorldInspectorPane.debugSurface = null;
     }
     WorldInspectorPane.externalOverride.removeListener(_onExternalChanged);
+    _worldState?.removeListener(_onWorldChanged);
     _timer?.cancel();
     unawaited(_source?.close());
     super.dispose();
@@ -254,6 +309,7 @@ class _WorldInspectorPaneState extends State<WorldInspectorPane> {
   bool toggleFromIntent({final bool? expand}) {
     if (!mounted) return false;
     setState(() => _expanded = expand ?? !_expanded);
+    if (_expanded) _poll();
     return _expanded;
   }
 
@@ -267,12 +323,21 @@ class _WorldInspectorPaneState extends State<WorldInspectorPane> {
     return _paletteOpen;
   }
 
+  /// Samples the active source on an EVENT (open/expand/bind, a journal
+  /// notification, or the long safety tick), never on a UI cadence. The
+  /// signature folds the source key with the full trace JSON: a sample
+  /// that is value-equal to the last lands NO setState, so a burst of
+  /// journal wakes costs no rebuild when nothing visible changed.
   void _poll() {
     unawaited(
       _activeSource
           .sample()
           .then((trace) {
             if (!mounted || trace == null) return;
+            final key = widget.binding?.worldId ?? 'embedded';
+            final signature = '$key:${jsonEncode(trace.toJson())}';
+            if (signature == _lastSampleSignature) return;
+            _lastSampleSignature = signature;
             if (widget.binding != null) {
               setState(() => _bindingTrace = trace);
             } else {
@@ -293,7 +358,12 @@ class _WorldInspectorPaneState extends State<WorldInspectorPane> {
   bool get _bindingUnreachable =>
       widget.binding != null && _bindingTrace == null;
 
-  void _toggle() => setState(() => _expanded = !_expanded);
+  void _toggle() {
+    setState(() => _expanded = !_expanded);
+    // Expanding is an explicit reason to sample — no waiting for the
+    // long safety tick (and no blind 500ms poll while collapsed).
+    if (_expanded) _poll();
+  }
 
   /// The palette's roster — the product's verbs as data: answer/reject
   /// for every pending permission, delegate for every running session.
@@ -686,10 +756,7 @@ class _WorldInspectorPaneState extends State<WorldInspectorPane> {
                                 'nothing sampled yet — the bands and the 3D '
                                 'world appear once a session is resolvable '
                                 '(open/only or focused)',
-                                style: _mono(
-                                  laUi,
-                                  color: laUi.inkMuted,
-                                ),
+                                style: _mono(laUi, color: laUi.inkMuted),
                               ),
                             )
                           : Builder(

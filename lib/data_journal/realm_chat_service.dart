@@ -24,7 +24,6 @@ import 'package:lastanswer/data_journal/actor_creation.dart';
 import 'package:lastanswer/data_journal/realm_bot_host.dart';
 import 'package:lastanswer/data_journal/realm_world.dart';
 import 'package:lastanswer/data_journal/work_thread_spawn.dart';
-import 'package:lastanswer/ecs_plugins/conversation/conversation_spaces.dart';
 import 'package:lastanswer/ui_chat/actor_brain.dart';
 import 'package:lastanswer/ui_models/agent_config/agent_config.dart';
 import 'package:lastanswer/ui_settings/features/storage_backends_state.dart';
@@ -140,6 +139,13 @@ final class RealmChatService extends ChangeNotifier {
       const <String, AcpLiveTurn>{};
 
   String? get humanActorId => _human?.actor;
+
+  /// The seated human's authority — the ONE identity the world read
+  /// model's item verbs ride (harness ADR 0154 §6: Last Answer posts on
+  /// an item as the device human, through the same in-process tool).
+  /// Null until a human is seated; the shell wires
+  /// `WorldStateService.humanAuthority` to this.
+  ProfileActorAuthority? get humanAuthority => _human;
 
   // ---- G6 seams (the shell wires these from WorldStateService) ----
 
@@ -1054,7 +1060,11 @@ final class RealmChatService extends ChangeNotifier {
         // A declared non-dm row is that other surface; an untyped row
         // keeps the exact pre-ADR 0145 skips.
         if (declared != null) continue;
-        if (channelByThreadId(threadId) != null ||
+        // A work item's thread is never a dm slot (harness ADR 0154):
+        // its participants grow with every contributor, so a human and
+        // one addressee must not read as the DM pair.
+        if (thread['item'] != null ||
+            channelByThreadId(threadId) != null ||
             _archivedChannelThreadIds.contains(threadId) ||
             workThreadIds.contains(threadId)) {
           continue;
@@ -1100,7 +1110,10 @@ final class RealmChatService extends ChangeNotifier {
   /// 2026-11-16, a session is a room with advanced placement, never a
   /// dm and never hidden. Project-SEALED threads (the DERIVED `work`)
   /// leave the watchable set — their projection is the parent's work
-  /// card, not this list.
+  /// card, not this list — and so do WORK-ITEM threads (the DERIVED
+  /// `item`, harness ADR 0154): an item's thread is never a room or a
+  /// dm, whatever its seal or its participants; it is reached through
+  /// the work surfaces (`work:`).
   ///
   /// The kind derivation is the harness spaces layer's [classifyThread]
   /// (harness ADR 0144/0145) — LA classifies with the same words the
@@ -1120,6 +1133,7 @@ final class RealmChatService extends ChangeNotifier {
           humanActorId: human,
           kind: thread['kind'] as String?,
           projectId: thread['projectId'] as String?,
+          item: thread['item'] != null,
           liveChannelThreadIds: _liveChannelThreadIds,
           archivedChannelThreadIds: _archivedChannelThreadIds,
         );
@@ -2417,10 +2431,6 @@ final class RealmChatService extends ChangeNotifier {
       final tools = DurableRealmTools(
         store: world.store,
         queue: DurableTaskQueue(store: world.store),
-        // The palette ops read neither (only the `actions` wire and the
-        // task admission do) — the dispatcher takes the honest absence.
-        palette: null,
-        verification: null,
         modelConfigurationRoot: debugPaletteConfigRoot ?? _worldHome,
         paletteHealthPath: debugPaletteHealthPath,
       );

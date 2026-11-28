@@ -1,6 +1,7 @@
 import 'package:headless_core/headless_core.dart';
 import 'package:lastanswer/common_imports.dart';
 import 'package:lastanswer/data_journal/realm_chat_service.dart';
+import 'package:lastanswer/data_journal/world_state_service.dart';
 import 'package:lastanswer/ui_chat/actor_avatar.dart';
 import 'package:lastanswer/ui_models/agent_config/agent_config.dart';
 import 'package:lastanswer/ui_root/app_info.dart';
@@ -211,6 +212,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         id: 'agents',
         title: l10n.settingsSectionAgents,
         entries: [
+          SettingsEntry(
+            keyName: 'agentsMode',
+            title: l10n.agentsModeTitle,
+            keywords: const ['agent', 'helper', 'when needed', 'always', 'off'],
+            child: const _AgentsModeControl(),
+          ),
           SettingsEntry.block(
             keyName: 'agentServers',
             title: l10n.agentSettingsTitle,
@@ -564,6 +571,41 @@ class _YourProfileButton extends StatelessWidget {
           (humanId == null
               ? context.l10n.actorsNoneYet
               : actorDisplayFallback(humanId)),
+    );
+  }
+}
+
+/// WHEN a local helper may start. The process stays an implementation
+/// detail: the human picks a lifecycle, never a binary. Persisted in
+/// [WorldStateService], instant-apply like the rest of this document.
+class _AgentsModeControl extends StatelessWidget {
+  const _AgentsModeControl();
+
+  @override
+  Widget build(final BuildContext context) {
+    final world = context.watch<WorldStateService?>();
+    if (world == null) return const SizedBox.shrink();
+    final l10n = context.l10n;
+    final choices = <(AgentsMode, String)>[
+      (AgentsMode.whenNeeded, l10n.agentsModeWhenNeeded),
+      (AgentsMode.always, l10n.agentsModeAlways),
+      (AgentsMode.off, l10n.agentsModeOff),
+    ];
+    return Wrap(
+      key: const ValueKey('settings.agentsMode'),
+      spacing: 6,
+      children: [
+        for (final (mode, label) in choices)
+          LaButton(
+            key: ValueKey('settings.agentsMode.${mode.wireName}'),
+            label: label,
+            variant: world.agentsMode == mode
+                ? LaButtonVariant.secondary
+                : LaButtonVariant.ghost,
+            size: LaButtonSize.sm,
+            onPressed: () => world.agentsMode = mode,
+          ),
+      ],
     );
   }
 }

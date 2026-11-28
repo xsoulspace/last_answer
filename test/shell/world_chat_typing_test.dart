@@ -217,28 +217,20 @@ void main() {
     await tester.pumpAndSettle();
 
     // The editor renders IN the card (the card key survives the switch).
-    expect(
-      find.byKey(const ValueKey('worldchat.actorCard')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('worldchat.actorCard')), findsOneWidget);
     final nameField = find.byKey(const ValueKey('actor.edit.name'));
     expect(nameField, findsOneWidget);
 
     await tester.enterText(nameField, 'Tuned Bot');
-    // The editor scrolls inside the bounded card (the N2 fields grew
-    // past a 600px window): reach Save the way a user does.
-    await tester.ensureVisible(
-      find.byKey(const ValueKey('worldchat.card.save')),
-    );
-    await tester.tap(find.byKey(const ValueKey('worldchat.card.save')));
-    await tester.pump();
+    // No Save: the hybrid commit lands on its own debounce, in place.
+    await tester.pump(const Duration(milliseconds: 450));
     await tester.runAsync(
       () => Future<void>.delayed(const Duration(milliseconds: 200)),
     );
     await tester.pumpAndSettle();
 
-    // Save closes the card; the rename is the DURABLE record's.
-    expect(find.byKey(const ValueKey('worldchat.actorCard')), findsNothing);
+    // The card stays open; the rename is the DURABLE record's.
+    expect(find.byKey(const ValueKey('worldchat.actorCard')), findsOneWidget);
     expect(service.roster?.get(toby.actorId)?.displayName, 'Tuned Bot');
   });
 }

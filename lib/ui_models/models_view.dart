@@ -40,6 +40,23 @@ import 'package:lastanswer/ui_shell/shell_theme.dart';
 /// into the expanded block — one tree, three form factors.
 const double kModelsCompactWidth = 640;
 
+/// Harness ADR 0156 §6 — the executor's presence as one honest line:
+/// live (with its pid), or not running with the reason it names. Not
+/// running is the executor's normal resting state between runs (it
+/// leaves when the queue drains), so the fact is stated plainly and the
+/// daemon — not the executor — is what the arm buttons act on.
+String executorFactLabel(final S l10n, final WorldExecutor executor) {
+  if (executor.live) {
+    return executor.pid == null
+        ? l10n.modelsExecutorLive
+        : '${l10n.modelsExecutorLive} · pid ${executor.pid}';
+  }
+  final reason = executor.reason;
+  return reason == null || reason.isEmpty
+      ? l10n.modelsExecutorIdle
+      : '${l10n.modelsExecutorIdle} · $reason';
+}
+
 /// The realm chat service's palette verbs as the candidate's lane.
 final class _ServicePaletteLane implements PaletteVerbLane {
   const _ServicePaletteLane(this.service);
@@ -114,10 +131,10 @@ final class _ModelsViewState extends State<ModelsView> {
       // hub cache — off the ticker either way).
       unawaited(_ownedLocalModels!.refresh());
     }
-    // The pane-visible budget cadence (2026-11-18 v3 realtime law):
-    // the bar re-senses while this pane lives — memory is exactly the
-    // fact that changes UNDER a live model. The state no-ops the
-    // poller in the test lane (no hidden timers there).
+    // Memory is an OS fact with no ecsai stream: sense ONCE when this
+    // pane opens and again after install/delete/load/unload (the state
+    // owns those hooks). No poll timer — see
+    // docs/design/live-data-subscriptions-2026-11-28.md.
     _localModels.startBudgetPolling();
     _sync();
   }
@@ -399,17 +416,15 @@ final class _DaemonStrip extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  world.schedulerLive
-                      ? world.schedulerPid == null
-                            ? l10n.modelsSchedulerLive
-                            : '${l10n.modelsSchedulerLive} · '
-                                  'pid ${world.schedulerPid}'
-                      : l10n.modelsSchedulerDown,
-                  key: const ValueKey('models.scheduler'),
+                  executorFactLabel(l10n, world.executor),
+                  key: const ValueKey('models.executor'),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: context.laUi.micro.copyWith(
-                    color: world.schedulerLive ? la.inkQuiet : la.caution,
+                    // Not running is the executor's normal resting state
+                    // (it leaves when the queue drains) — quiet ink, never
+                    // a warning; the reason rides the label.
+                    color: world.executor.live ? la.inkQuiet : la.inkMuted,
                     fontSize: 10,
                   ),
                 ),
@@ -432,7 +447,7 @@ final class _DaemonStrip extends StatelessWidget {
                           ? l10n.edgeArming
                           : l10n.edgeArmWorld,
                       busy: world.armState == WorldArmState.arming,
-                      onTap: () => unawaited(world.armWorld()),
+                      onTap: () => unawaited(world.requestAgents()),
                     )
                   else ...[
                     ModelsButton(

@@ -49,19 +49,14 @@ Future<Map<String, Object?>> startSupervisedEcsaiScheduler({
   'reason': 'supervised scheduler start requires dart:io (mobile/desktop)',
 };
 
-/// Unsupported on web: the combined world converge needs `dart:io`.
+/// Unsupported on web: the world converge needs `dart:io` (the one
+/// declared component is the daemon — harness ADR 0156). The signature
+/// MIRRORS the io variant exactly.
 Future<Map<String, Object?>> startSupervisedWorld({
   required String daemonExecutablePath,
-  String? harnessRoot,
-  String? schedulerPath,
-  String? dartExecutable,
   String? workspaceHint,
   String? daemonLogPath,
-  String? schedulerLogPath,
-  int maxActors = kDefaultSchedulerMaxActors,
-  String schedulerId = kDefaultSchedulerId,
   Duration readinessBudget = const Duration(seconds: 30),
-  Duration schedulerSettleWindow = kSchedulerSettleWindow,
   @visibleForTesting String? debugWorkspace,
   @visibleForTesting Object? debugRegistry,
 }) async => const {
@@ -93,7 +88,7 @@ Future<Map<String, Object?>> stopSupervisedEcsaiScheduler({
   'reason': 'supervised scheduler stop requires dart:io (mobile/desktop)',
 };
 
-/// Unsupported on web: the combined world stop needs `dart:io`.
+/// Unsupported on web: the world stop needs `dart:io`.
 Future<Map<String, Object?>> stopSupervisedWorld({
   required String workspace,
   Duration grace = const Duration(seconds: 10),

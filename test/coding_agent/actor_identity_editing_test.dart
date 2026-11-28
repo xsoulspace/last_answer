@@ -292,7 +292,6 @@ void main() {
         const ActorProfile(
           actorId: 'toby',
           displayName: 'Toby',
-          kind: ActorKind.model,
           brainRef: 'local:qwen',
           role: 'researcher',
         ),
@@ -575,15 +574,15 @@ void main() {
         find.byKey(const ValueKey(actorEditorPersonaKey)),
         'You are Toby Prime, sharper.',
       );
-      // The editor scrolls inside the people view (the N4 brain-set
-      // fields grew past a 600px window): reach Save the way a user
-      // does.
-      await tester.ensureVisible(
+      // Immediate edits: entering the persona blurs the name (commit),
+      // then the persona's own debounce lands. No Save button exists.
+      expect(
         find.byKey(const ValueKey('shell.context.actor.save')),
+        findsNothing,
       );
-      await tester.tap(find.byKey(const ValueKey('shell.context.actor.save')));
-      // The save rides real IO (kernel store): poll inside runAsync until
-      // the roster reflects it (the UI flips back on the same future).
+      await tester.pump(const Duration(milliseconds: 450));
+      // The writes ride real IO (kernel store): poll inside runAsync until
+      // the roster reflects them.
       await tester.runAsync(() async {
         final deadline = DateTime.now().add(const Duration(seconds: 5));
         while (DateTime.now().isBefore(deadline)) {
@@ -593,7 +592,7 @@ void main() {
       });
       await tester.pump();
 
-      // Saved: back to the view mode with the new identity.
+      // Applied in place: the panel stays in the editor with the new identity.
       expect(find.text('Toby Prime'), findsWidgets);
       expect(find.text('You are Toby Prime, sharper.'), findsOneWidget);
       expect(roster.get(toby.actorId)?.displayName, 'Toby Prime');

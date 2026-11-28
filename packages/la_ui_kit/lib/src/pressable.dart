@@ -421,6 +421,10 @@ class _LaPressableState extends State<LaPressable> {
     }
 
     result = Semantics(
+      // A disabled control has no action, so without a boundary Flutter
+      // absorbs it into the neighbouring node (its `enabled: false` then
+      // dims that neighbour — a text field beside a disabled button).
+      container: !_interactive,
       button: widget.semanticsButton && _interactive,
       enabled: widget.enabled ? null : false,
       selected: widget.selected ? true : null,

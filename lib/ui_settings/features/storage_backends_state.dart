@@ -6,7 +6,6 @@ import 'package:headless_core/headless_core.dart';
 import 'package:lastanswer/data_journal/mesh/live_mesh_service.dart';
 import 'package:lastanswer/data_journal/mesh/mesh_storage_service.dart';
 import 'package:lastanswer/ecs_plugins/boards/mesh_task_board.dart';
-import 'package:lastanswer/ecs_plugins/boards/planning_board_controller.dart';
 import 'package:lastanswer/ecs_plugins/boards/planning_board_replica.dart';
 import 'package:lastanswer/ui_settings/features/storage_backends_platform_stub.dart'
     if (dart.library.io) 'storage_backends_platform_io.dart'
@@ -619,16 +618,12 @@ class StorageBackendsNotifier extends ChangeNotifier {
 
   PlanningBoardReplica? _planningBoard;
 
-  /// The mesh-synced planning board (the boards program's sync lane),
-  /// null until the mesh seams attach.
+  /// The mesh-synced planning board replica, null until the mesh seams
+  /// attach. RETIRED AS A STORE (LA ADR 0040): no screen reads or
+  /// writes planning cards — work lives in the harness's items. The
+  /// replica stays attached only so a device still on an older build
+  /// keeps receiving the file it already holds.
   PlanningBoardReplica? get planningBoard => _planningBoard;
-
-  PlanningBoardController? _planningController;
-
-  /// The controller bound to the synced planning board; null until the
-  /// mesh seams attach (a board view without it owns a session-local
-  /// controller).
-  PlanningBoardController? get planningController => _planningController;
 
   /// Stable browser-safe peer identity persisted with backend config.
   String get meshPeerId {
@@ -742,7 +737,6 @@ class StorageBackendsNotifier extends ChangeNotifier {
     final roster = _actorRoster ??= ActorRoster(replicaId: meshPeerId);
     _taskBoard = MeshTaskBoard(replicaId: meshPeerId);
     _planningBoard = PlanningBoardReplica(replicaId: meshPeerId);
-    _planningController = PlanningBoardController(replica: _planningBoard);
     service
       ..attachDocSync(_docReplicaStore!)
       ..attachRoster(roster)
@@ -825,7 +819,6 @@ class StorageBackendsNotifier extends ChangeNotifier {
     _docReplicaStore = null;
     _taskBoard = null;
     _planningBoard = null;
-    _planningController = null;
     _meshSyncService = null;
     await service?.dispose();
     _meshRole = MeshRole.none;
@@ -839,7 +832,6 @@ class StorageBackendsNotifier extends ChangeNotifier {
     _docReplicaStore = null;
     _taskBoard = null;
     _planningBoard = null;
-    _planningController = null;
     _meshSyncService = null;
     unawaited(_liveMesh?.dispose());
     _liveMesh = null;

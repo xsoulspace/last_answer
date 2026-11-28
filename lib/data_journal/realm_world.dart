@@ -46,8 +46,8 @@ import 'package:headless_core/headless_core.dart';
 import 'package:lastanswer/data_journal/realm_world_root_io.dart'
     if (dart.library.js_interop) 'realm_world_root_stub.dart'
     as world_root;
-import 'package:xsoulspace_agentic_host/xsoulspace_agentic_host.dart';
 import 'package:xsoulspace_agentic_harness/xsoulspace_agentic_harness.dart';
+import 'package:xsoulspace_agentic_host/xsoulspace_agentic_host.dart';
 
 /// The durable world: the realm's one control store, LA's project
 /// scope, and the human's authority.
@@ -226,8 +226,13 @@ final class RealmWorld {
   /// The journal's append watch — the wake source for live surfaces
   /// (chat appends, the bot dispatcher's drain). A hint only: readers
   /// always re-read the exact tail (`changesSince`).
+  ///
+  /// One shared [watchLogGrowth] stream per journal file (harness ADR
+  /// 0117): every consumer of this world's journal subscribes to the
+  /// same source instead of spawning its own short poll. [pollInterval]
+  /// is the long named safety fallback, not a periodic UI driver.
   Stream<void> watchJournal({
-    Duration pollInterval = const Duration(milliseconds: 400),
+    Duration pollInterval = kWatchSafetyPollInterval,
   }) => store.watch(pollInterval: pollInterval);
 
   /// Plane convergence (2026-11-07): exports every kernel-archive

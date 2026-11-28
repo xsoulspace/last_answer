@@ -14,7 +14,6 @@ import 'package:lastanswer/data_journal/realm_chat_service.dart';
 import 'package:lastanswer/data_journal/world_state_service.dart';
 import 'package:lastanswer/ecs_world/creature_mark.dart';
 import 'package:lastanswer/ecs_world/creatures.dart';
-import 'package:lastanswer/ui_boards/task_detail_dialog.dart';
 import 'package:lastanswer/ui_shell/shell_theme.dart';
 import 'package:lastanswer/ui_shell/status_edge.dart' show HealthDot;
 
@@ -28,6 +27,7 @@ final class LandingInbox extends StatelessWidget {
     required this.world,
     required this.service,
     required this.onOpenThread,
+    this.onOpenWork = _openNothing,
     super.key,
   });
 
@@ -38,24 +38,29 @@ final class LandingInbox extends StatelessWidget {
   /// conversation tab).
   final ValueChanged<String> onOpenThread;
 
+  /// Opens a running row's item tab — the one detail (LA ADR 0040).
+  final ValueChanged<String> onOpenWork;
+
+  static void _openNothing(final String _) {}
+
   @override
   Widget build(final BuildContext context) => Center(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: _kInboxMeasure),
-        child: ListenableBuilder(
-          listenable: world,
-          // The sections are composed INSIDE the builder: every notify
-          // must mint fresh widget instances (a cached instance updates
-          // as identical and its children never rebuild — the shell's
-          // title-stuck law).
-          builder: (final context, final _) => ListView(
-            key: const ValueKey('shell.landingInbox'),
-            padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
-            children: _sections(context),
-          ),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: _kInboxMeasure),
+      child: ListenableBuilder(
+        listenable: world,
+        // The sections are composed INSIDE the builder: every notify
+        // must mint fresh widget instances (a cached instance updates
+        // as identical and its children never rebuild — the shell's
+        // title-stuck law).
+        builder: (final context, final _) => ListView(
+          key: const ValueKey('shell.landingInbox'),
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 32),
+          children: _sections(context),
         ),
       ),
-    );
+    ),
+  );
 
   List<Widget> _sections(final BuildContext context) {
     final l10n = context.l10n;
@@ -86,13 +91,9 @@ final class LandingInbox extends StatelessWidget {
                 key: ValueKey('inbox.task.${task.taskId}'),
                 task: task,
                 daemonLive: world.daemonLive,
-                onOpen: () => unawaited(
-                  showLaDialog<void>(
-                    context: context,
-                    builder: (final _) =>
-                        TaskDetailDialog(world: world, taskId: task.taskId),
-                  ),
-                ),
+                // One detail (LA ADR 0040): a running row opens its
+                // item's tab, the same record the Work board opens.
+                onOpen: () => onOpenWork(task.taskId),
               ),
           ],
         ),
@@ -126,25 +127,30 @@ final class LandingInbox extends StatelessWidget {
   }
 
   /// The five most recent threads with a last-word preview (the
-  /// service's own thread projection — newest activity first).
+  /// service's own thread projection — newest activity first). A WORK
+  /// ITEM's thread is not a conversation this inbox lists (harness ADR
+  /// 0154): it is reached through the Work surface, never opened here
+  /// as a room.
   List<(String, String)> _recentThreads() {
     final chat = service;
     if (chat == null) return const [];
     final previews = chat.beatPreviews();
     return [
-      for (final thread in chat.threads.take(5))
-        if (thread['threadId'] is String)
+      for (final thread in chat.threads)
+        if (thread['item'] == null && thread['threadId'] is String)
           (
             thread['threadId']! as String,
             previews[thread['threadId']] ??
                 '${thread['topic'] ?? thread['threadId']}',
           ),
-    ];
+    ].take(5).toList();
   }
 }
 
-/// The daemon-down row: one honest line + the ONE-click arm (the first
-/// session script's step 1 — the edge's action, at the point of need).
+/// The agents-off row: one quiet human line. A "Turn on" action appears
+/// ONLY when work actually waits — a fresh session reading notes and
+/// chat is never asked to start a process. The named refusal/finding
+/// stays verbatim when a start was attempted and failed.
 final class _ArmRow extends StatelessWidget {
   const _ArmRow({required this.world});
 
@@ -155,14 +161,14 @@ final class _ArmRow extends StatelessWidget {
     final l10n = context.l10n;
     final la = context.la;
     final arming = world.armState == WorldArmState.arming;
+    final failed = world.armState == WorldArmState.error;
+    final workWaits =
+        world.queueHealth.queued > 0 || world.agentsWaitReason != null;
     return Padding(
       padding: const EdgeInsets.only(bottom: 18),
       child: Row(
         key: const ValueKey('inbox.arm'),
         children: [
-          // 3d — the world sleeps when the daemon is down (DESIGN v2:
-          // it sleeps ONLY when the daemon is down); the honest health
-          // dot stays — the creature carries the state, never the fact.
           const CreatureMark(
             actorId: kWorldCreatureId,
             mood: CreatureMood.asleep,
@@ -173,19 +179,22 @@ final class _ArmRow extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              arming
+              world.agentsUnsupported
+                  ? l10n.agentsUnavailableHere
+                  : arming
                   ? l10n.inboxWorldArming
-                  : world.armState == WorldArmState.error
+                  : failed
                   ? '${l10n.inboxWorldArmFailed}: ${world.armError ?? ''}'
                   : l10n.inboxWorldDown,
               style: context.laUi.compact.copyWith(color: la.inkMuted),
             ),
           ),
-          if (!arming)
+          // The action is CONTEXTUAL: only a real need earns the ask.
+          if (workWaits && !arming && !world.agentsUnsupported)
             LaButton(
               key: const ValueKey('inbox.arm.button'),
               variant: LaButtonVariant.ghost,
-              onPressed: () => unawaited(world.armWorld()),
+              onPressed: () => unawaited(world.requestAgents()),
               label: l10n.edgeArmWorld,
             ),
         ],
@@ -328,8 +337,10 @@ final class _PermissionRow extends StatelessWidget {
 /// and the rung it rides (spend lands on the verdict when the world
 /// settles it — the creation receipt is not a completion). Wave N5:
 /// the row OPENS the task's durable detail (tap), and a queued row
-/// under a sleeping daemon names WHY it waits (the scheduler is the
-/// queue's only claimant pump) instead of reading as "running".
+/// under a sleeping daemon names WHY it waits — since harness ADR 0156
+/// the resident daemon is what starts the executor on demand, so a
+/// queued row under a LIVE daemon is about to run and only a down
+/// daemon leaves it waiting.
 final class _TaskRow extends StatelessWidget {
   const _TaskRow({
     required this.task,
@@ -387,6 +398,8 @@ final class _TaskRow extends StatelessWidget {
                 child: Text(
                   context.l10n.inboxQueuedReason,
                   key: ValueKey('inbox.task.${task.taskId}.waiting'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: LaTokens.mono(9, la.inkQuiet),
                 ),
               ),

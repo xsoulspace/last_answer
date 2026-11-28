@@ -1630,6 +1630,27 @@ class SRu extends S {
   String get actorsDiscardChanges => 'Отменить изменения';
 
   @override
+  String get actorsRevert => 'Вернуть';
+
+  @override
+  String get actorsIdentitySection => 'Личность';
+
+  @override
+  String get actorInfoDetails => 'Подробности';
+
+  @override
+  String get modelsColModel => 'Модель';
+
+  @override
+  String get modelsColProvider => 'Провайдер';
+
+  @override
+  String get modelsColBrain => 'Мозг';
+
+  @override
+  String get modelsColState => 'Состояние';
+
+  @override
   String get actorsPersonaLabel => 'Промпт персоны';
 
   @override
@@ -1714,24 +1735,24 @@ class SRu extends S {
   String get railViewSwitchTooltip => 'Переключить представление';
 
   @override
-  String get statusEdgeWorldLive => 'мир активен';
+  String get statusEdgeWorldLive => 'Агенты готовы';
 
   @override
-  String get statusEdgeWorldLiveStale => 'мир активен · бинарник устарел';
+  String get statusEdgeWorldLiveStale => 'Агенты готовы · требуется обновление';
 
   @override
-  String get statusEdgeWorldDown => 'мир не запущен';
+  String get statusEdgeWorldDown => 'Агенты выключены';
 
   @override
-  String get statusEdgeWorldArming => 'запуск мира…';
+  String get statusEdgeWorldArming => 'Запуск агентов…';
 
   @override
   String statusEdgeArmFailed(Object reason) {
-    return 'сбой запуска · $reason';
+    return 'Не удалось запустить агентов · $reason';
   }
 
   @override
-  String get statusEdgeArm => 'Запустить';
+  String get statusEdgeArm => 'Включить';
 
   @override
   String get statusEdgeNoPalette => 'палитра не объявлена';
@@ -1772,7 +1793,7 @@ class SRu extends S {
   }
 
   @override
-  String get edgeArmWorld => 'Запустить мир';
+  String get edgeArmWorld => 'Включить агентов';
 
   @override
   String get edgeArming => 'Запуск…';
@@ -1805,13 +1826,14 @@ class SRu extends S {
   String get inboxAllow => 'Разрешить';
 
   @override
-  String get inboxWorldDown => 'Мир ecsai не запущен';
+  String get inboxWorldDown =>
+      'Агенты выключены. Включите их, когда захотите делегировать работу.';
 
   @override
-  String get inboxWorldArming => 'Запуск мира…';
+  String get inboxWorldArming => 'Запуск агентов…';
 
   @override
-  String get inboxWorldArmFailed => 'Сбой запуска';
+  String get inboxWorldArmFailed => 'Не удалось запустить агентов';
 
   @override
   String get viewModelsTitle => 'Модели';
@@ -1873,16 +1895,16 @@ class SRu extends S {
   }
 
   @override
-  String get modelsDaemonLive => 'демон активен';
+  String get modelsDaemonLive => 'Локальный помощник работает';
 
   @override
-  String get modelsDaemonDown => 'демон не запущен';
+  String get modelsDaemonDown => 'Локальный помощник остановлен';
 
   @override
-  String get modelsSchedulerLive => 'планировщик активен';
+  String get modelsExecutorLive => 'исполнитель активен';
 
   @override
-  String get modelsSchedulerDown => 'планировщик не запущен';
+  String get modelsExecutorIdle => 'исполнитель не запущен';
 
   @override
   String get modelsTelemetry => 'Недавние отправки';
@@ -2408,7 +2430,7 @@ class SRu extends S {
 
   @override
   String get inboxQueuedReason =>
-      'в очереди - ждёт планировщик: запустите world';
+      'в очереди — агенты выключены; включите их, и исполнитель запустится по требованию';
 
   @override
   String get inboxTaskDetail => 'Детали задачи';
@@ -2840,4 +2862,200 @@ class SRu extends S {
 
   @override
   String get actorInfoNowSection => 'Сейчас';
+
+  @override
+  String get viewWorkTitle => 'Работа';
+
+  @override
+  String get workEmpty =>
+      'Пока нет рабочих элементов. Создайте идею, цель или задачу.';
+
+  @override
+  String get workNewItem => 'Новый элемент';
+
+  @override
+  String get workFilterOpen => 'Открытые';
+
+  @override
+  String get workFilterAll => 'Все';
+
+  @override
+  String get workKindIdea => 'Идея';
+
+  @override
+  String get workKindGoal => 'Цель';
+
+  @override
+  String get workKindTask => 'Задача';
+
+  @override
+  String get workSectionItems => 'Рабочие элементы';
+
+  @override
+  String get workSectionQueue => 'Очередь';
+
+  @override
+  String get workSectionPlans => 'Планы';
+
+  @override
+  String workHealth(Object running, Object queued, Object waiting) {
+    return '$running выполняется · $queued в очереди · $waiting ждут вас';
+  }
+
+  @override
+  String statusEdgeQueue(Object running, Object queued, Object waiting) {
+    return '$running идёт · $queued в очереди · $waiting ваши';
+  }
+
+  @override
+  String get workNewTitle => 'Заголовок (одна строка, необязательно)';
+
+  @override
+  String get workNewBody => 'В чём работа?';
+
+  @override
+  String get workNewDefinition => 'Критерий готовности (необязательно)';
+
+  @override
+  String get workNewCreate => 'Создать';
+
+  @override
+  String get workNewDelegate => 'Делегировать';
+
+  @override
+  String get workNewDelegateHint =>
+      'Или делегируйте: актор выполнит это под резидентным демоном.';
+
+  @override
+  String get workItemPost => 'Отправить';
+
+  @override
+  String get workItemGuide => 'Направить';
+
+  @override
+  String get workItemContributeHint => 'Добавить вклад: может любой читатель.';
+
+  @override
+  String get workItemStatus => 'Задать статус';
+
+  @override
+  String get workItemStatusReason => 'Причина (необязательно)';
+
+  @override
+  String get workItemAccept => 'Принять';
+
+  @override
+  String get workItemReject => 'Отклонить';
+
+  @override
+  String get workItemVerdictNote => 'Заметка ревью (необязательно)';
+
+  @override
+  String get workItemCancel => 'Отменить работу';
+
+  @override
+  String get workItemRetry => 'Запустить снова';
+
+  @override
+  String get workItemConfirmEffect => 'Подтвердить эффект';
+
+  @override
+  String get workItemDiscardRetry => 'Отбросить и повторить';
+
+  @override
+  String get workItemAttempts => 'Попытки';
+
+  @override
+  String get workItemConversation => 'Беседа';
+
+  @override
+  String get workItemNoBeats => 'Пока нет тактов.';
+
+  @override
+  String get workItemLinks => 'Связи';
+
+  @override
+  String get workItemNotRunning => 'Не выполняется';
+
+  @override
+  String get workItemBlockedOn => 'заблокировано на';
+
+  @override
+  String get workItemSupersededBy => 'заменено на';
+
+  @override
+  String get workItemParent => 'родитель';
+
+  @override
+  String get workItemChildren => 'дети';
+
+  @override
+  String get workItemSuccessor => 'Id элемента-преемника (для superseded)';
+
+  @override
+  String get workItemGuideHint =>
+      'Направить исполняющих акторов: канал создателя.';
+
+  @override
+  String get workFilterNeedsMe => 'Нужно мне';
+
+  @override
+  String get workColumnOpen => 'Открыто';
+
+  @override
+  String get workColumnProgress => 'В работе';
+
+  @override
+  String get workColumnBlocked => 'Заблокировано';
+
+  @override
+  String get workColumnDone => 'Готово';
+
+  @override
+  String get workLegacyRecord => 'запись запуска';
+
+  @override
+  String get workNewTrackOnly => 'Только отслеживать — не запускать';
+
+  @override
+  String get workNewTrackHint =>
+      'Только отслеживается: ни один актёр не выполнит эту задачу.';
+
+  @override
+  String get workNewRunHint =>
+      'Актёр выполнит эту задачу под резидентным демоном.';
+
+  @override
+  String get statusEdgeWork => 'работа';
+
+  @override
+  String get agentsConsentTitle => 'Включить агентов?';
+
+  @override
+  String get agentsConsentBody =>
+      'Локальный помощник может читать и изменять разрешённые вами файлы. Он запускается только после вашего согласия.';
+
+  @override
+  String get agentsConsentAllow => 'Включить';
+
+  @override
+  String get agentsConsentNotNow => 'Не сейчас';
+
+  @override
+  String get agentsModeTitle => 'Запуск агентов';
+
+  @override
+  String get agentsModeWhenNeeded => 'По необходимости';
+
+  @override
+  String get agentsModeAlways => 'Всегда включены';
+
+  @override
+  String get agentsModeOff => 'Выключены';
+
+  @override
+  String get agentsUnavailableHere => 'Агенты здесь недоступны';
+
+  @override
+  String get agentsLocalHelper => 'Локальный помощник';
 }

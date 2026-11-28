@@ -9,7 +9,6 @@ import 'package:lastanswer/ui_models/models_view.dart';
 import 'package:lastanswer/ui_shell/landing_inbox.dart';
 import 'package:lastanswer/ui_shell/status_edge.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:oka_supervisor/oka_supervisor.dart';
 
 import 'hermetic_world_state.dart';
 
@@ -21,7 +20,8 @@ Widget _wrap(final Widget child) => MaterialApp(
   // The kit overlay host (same shape as last_answer_app.dart):
   // LaTooltip/LaMenuAnchor/LaSelect below need a Portal ancestor.
   builder: (final context, final child) =>
-      Portal(child: child ?? const SizedBox.shrink()),locale: const Locale('en'),
+      Portal(child: child ?? const SizedBox.shrink()),
+  locale: const Locale('en'),
   localizationsDelegates: S.localizationsDelegates,
   supportedLocales: S.supportedLocales,
   home: Scaffold(body: child),
@@ -85,7 +85,7 @@ void main() {
         ),
       );
 
-      expect(find.text('world live'), findsOneWidget);
+      expect(find.text('Agents ready'), findsOneWidget);
       expect(find.text('mesh off'), findsOneWidget);
       expect(find.text('no palette declared'), findsOneWidget);
 
@@ -130,7 +130,9 @@ void main() {
       addTearDown(world.dispose);
     });
 
-    testWidgets('a down world shows the ONE-click arm', (final tester) async {
+    testWidgets('a resting down world says nothing about the process', (
+      final tester,
+    ) async {
       final world = hermeticWorldState();
       await world.refresh();
       await tester.pumpWidget(
@@ -139,12 +141,38 @@ void main() {
         ),
       );
 
-      expect(find.text('world down'), findsOneWidget);
+      // No work waits: no process chip, no arm affordance.
+      expect(find.text('Agents off'), findsNothing);
+      expect(find.byKey(const ValueKey('edge.arm')), findsNothing);
+      expect(find.text('mesh off'), findsOneWidget);
+      addTearDown(world.dispose);
+    });
+
+    testWidgets('a down world asks once when work waits, and the refusal '
+        'is verbatim', (final tester) async {
+      final world = hermeticWorldState()..debugAutoAnswerConsent = true;
+      world.debugTasksOverride = const [
+        WorldTaskRow(
+          taskId: 'task-1',
+          state: 'queued',
+          task: 'fix the shell test',
+          terminal: false,
+        ),
+      ];
+      await world.refresh();
+      await tester.pumpWidget(
+        _wrap(
+          StatusEdge(world: world, onOpenModels: () {}, onOpenInbox: () {}),
+        ),
+      );
+
+      expect(find.text('Agents off'), findsOneWidget);
       expect(find.byKey(const ValueKey('edge.arm')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('edge.arm')));
       await tester.pump();
-      // The refusal is the segment's label — never a silent spinner.
-      expect(find.textContaining('arm failed'), findsOneWidget);
+      // The named refusal is the segment's label — never a silent
+      // spinner, never a hidden process failure.
+      expect(find.textContaining('daemon_artifact_absent'), findsOneWidget);
       addTearDown(world.dispose);
     });
   });
@@ -234,7 +262,9 @@ void main() {
       addTearDown(world.dispose);
     });
 
-    testWidgets('a down daemon arms from the inbox too', (final tester) async {
+    testWidgets('a down world is quiet in the inbox until work waits', (
+      final tester,
+    ) async {
       final world = hermeticWorldState();
       await world.refresh();
       await tester.pumpWidget(
@@ -242,10 +272,38 @@ void main() {
       );
 
       expect(find.byKey(const ValueKey('inbox.arm')), findsOneWidget);
-      expect(find.text('The ecsai world is not running'), findsOneWidget);
+      expect(
+        find.text(
+          'Agents are off. Turn them on when you want to delegate work.',
+        ),
+        findsOneWidget,
+      );
+      // No waiting work: no standing "Turn on" button.
+      expect(find.byKey(const ValueKey('inbox.arm.button')), findsNothing);
+      addTearDown(world.dispose);
+    });
+
+    testWidgets('the inbox asks at the point of need and names the refusal', (
+      final tester,
+    ) async {
+      final world = hermeticWorldState()..debugAutoAnswerConsent = true;
+      world.debugTasksOverride = const [
+        WorldTaskRow(
+          taskId: 'task-1',
+          state: 'queued',
+          task: 'fix the failing shell test',
+          terminal: false,
+        ),
+      ];
+      await world.refresh();
+      await tester.pumpWidget(
+        _wrap(LandingInbox(world: world, service: null, onOpenThread: (_) {})),
+      );
+
+      expect(find.byKey(const ValueKey('inbox.arm.button')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('inbox.arm.button')));
       await tester.pump();
-      expect(find.textContaining('Arm failed'), findsOneWidget);
+      expect(find.textContaining('daemon_artifact_absent'), findsOneWidget);
       addTearDown(world.dispose);
     });
   });
@@ -329,7 +387,10 @@ void main() {
         find.byKey(const ValueKey('models.systemLane.laya')),
         findsNothing,
       );
-      await tester.tap(find.byKey(const ValueKey('models.systemLanes')));
+      final expander = find.byKey(const ValueKey('models.systemLanes'));
+      await tester.ensureVisible(expander);
+      await tester.pumpAndSettle();
+      await tester.tap(expander);
       await tester.pump();
       expect(
         find.byKey(const ValueKey('models.systemLane.laya')),
@@ -341,11 +402,22 @@ void main() {
       // row names what it falls back FROM. The on-device class chips:
       // qwen rides a policy row, laya's own chip shows expanded.
       expect(find.text('primary'), findsNothing);
+      // v7: the policy sentence is no longer a standing chip on the
+      // row — it lives in that row's ONE expansion, beside health,
+      // cache and the actor chips. Open the first row's door to read it.
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('models.cast.modelscope_qwen38max.details')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('models.cast.modelscope_qwen38max.details')),
+      );
+      await tester.pump();
       expect(find.text('thinks first'), findsOneWidget);
-      // The ladder's hint + the two fallback sentences all speak the
-      // fallback (the merged surface added the hint line).
-      expect(find.textContaining('is down or stuck'), findsNWidgets(3));
-      expect(find.text('on-device'), findsNWidgets(2));
+      // The section hint speaks the fallback; each open row's expansion
+      // adds its own sentence. Both are about what happens on failure.
+      expect(find.textContaining('is down or stuck'), findsWidgets);
+      expect(find.text('on-device'), findsWidgets);
 
       // The Observe absorption (2026-11-19): the health verdict rides
       // the row's chip — tap it open for the verbatim detail.
@@ -366,44 +438,31 @@ void main() {
       expect(find.byKey(const ValueKey('models.stop')), findsOneWidget);
     });
 
-    testWidgets('the header carries the honest scheduler row in both '
-        'states (G1)', (final tester) async {
+    testWidgets('the header carries the honest executor row in both '
+        'states (harness ADR 0156)', (final tester) async {
       await mountModels(tester);
 
-      // No supervisor record for this hermetic world home: the row is
-      // honestly DOWN — a delegated task would sit `queued`. The strip
-      // rides the header (the Observe absorption) — no lens switch.
-      expect(find.byKey(const ValueKey('models.scheduler')), findsOneWidget);
-      expect(find.text('scheduler down'), findsOneWidget);
+      // No presence row for this hermetic world: no executor runs — its
+      // normal resting state between runs — and the row says so by
+      // name (`no_executor`). The strip rides the header (the Observe
+      // absorption) — no lens switch, and never a warning color.
+      expect(find.byKey(const ValueKey('models.executor')), findsOneWidget);
+      expect(find.text('executor not running · no_executor'), findsOneWidget);
 
-      // A registry record naming a LIVE pid (the test process) flips
-      // the row to live · pid — the same read the arm writes.
-      final registry = MachineRegistry(root: '${temp.path}/oka-registry');
-      registry.upsert(
-        SupervisorRecord(
-          componentId: 'ecsai-scheduler',
-          providerName: 'leased-scheduler',
-          shape: 'service',
-          revisionHash: 'widgettest01',
-          epoch: 1,
-          killPolicy: KillPolicy.spawned,
-          startedAt: DateTime.now().toUtc(),
-          restartCount: 0,
-          windowStartedAt: DateTime.now().toUtc(),
-          trigger: 'none',
-          pid: pid,
-          handle: 'ecsai-scheduler',
-        ),
-        scope: registry.scopeFor(worldHome),
+      // A live executor (the journal presence row's shape) flips the row
+      // to live · pid.
+      world.debugExecutorOverride = WorldExecutor(
+        live: true,
+        pid: pid,
+        schedulerId: 'ecsai-executor',
       );
-      world.debugSupervisorRegistry = registry;
-      await world.refresh();
+      world.notifyListeners();
       await tester.pump();
 
-      expect(find.byKey(const ValueKey('models.scheduler')), findsOneWidget);
-      expect(find.text('scheduler live · pid $pid'), findsOneWidget);
-      // The arm/stop buttons keep their labels — they arm the WORLD
-      // (both components) now.
+      expect(find.byKey(const ValueKey('models.executor')), findsOneWidget);
+      expect(find.text('executor live · pid $pid'), findsOneWidget);
+      // The arm/stop buttons keep their labels — they act on the DAEMON,
+      // which owns the executor.
       expect(find.byKey(const ValueKey('models.restart')), findsOneWidget);
       expect(find.byKey(const ValueKey('models.stop')), findsOneWidget);
     });

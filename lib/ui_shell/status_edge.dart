@@ -5,16 +5,17 @@
 /// surface's seed. Every segment is source-honest (the doctor truth,
 /// the discovered palette, the session registry) and clickable into the
 /// surface that owns the fact: backend → Models tab, attention → the
-/// landing inbox, a dead daemon → the ONE-click arm (G2 + G1: the arm
-/// converges the WHOLE world — daemon AND realm scheduler — through
-/// the supervised `startSupervisedWorld` seam).
+/// landing inbox, a dead daemon → the ONE-click arm (G2: the arm
+/// converges the resident daemon through the supervised
+/// `startSupervisedWorld` seam — the daemon owns the executor since
+/// harness ADR 0156), and queue health → the Work surface.
 library;
-
 
 import 'package:lastanswer/common_imports.dart';
 import 'package:lastanswer/data_journal/world_state_service.dart';
 import 'package:lastanswer/ecs_world/creature_mark.dart';
 import 'package:lastanswer/ecs_world/creatures.dart';
+import 'package:lastanswer/ui_models/models_view.dart' show executorFactLabel;
 import 'package:lastanswer/ui_settings/features/storage_backends_state.dart';
 import 'package:lastanswer/ui_shell/shell_theme.dart';
 
@@ -55,6 +56,7 @@ final class StatusEdge extends StatelessWidget {
     required this.world,
     required this.onOpenModels,
     required this.onOpenInbox,
+    this.onOpenWork,
     super.key,
   });
 
@@ -68,6 +70,10 @@ final class StatusEdge extends StatelessWidget {
   /// attention segment's click).
   final VoidCallback onOpenInbox;
 
+  /// Opens the Work surface (the queue segment's click). Null leaves the
+  /// segment informational.
+  final VoidCallback? onOpenWork;
+
   @override
   Widget build(final BuildContext context) {
     final la = context.la;
@@ -78,11 +84,7 @@ final class StatusEdge extends StatelessWidget {
       height: kStatusEdgeHeight,
       decoration: BoxDecoration(
         color: la.surface,
-        border: Border(
-          top: BorderSide(
-            color: context.shellHairline,
-          ),
-        ),
+        border: Border(top: BorderSide(color: context.shellHairline)),
       ),
       child: ListenableBuilder(
         listenable: Listenable.merge([
@@ -97,29 +99,41 @@ final class StatusEdge extends StatelessWidget {
             // half-screen desktop is a first-class width): the world
             // and backend segments ellipsize before anything drops;
             // the chosen-rung segment hides below [560]; the ambient
-            // mesh segment below [720]; the attention segment keeps
-            // its natural width (a waiting human decision is the
-            // loudest fact the edge carries) and compacts below [560].
+            // mesh segment and the queue health segment below [720];
+            // the attention segment keeps its natural width (a waiting
+            // human decision is the loudest fact the edge carries) and
+            // compacts below [560].
             child: LayoutBuilder(
               builder: (final context, final constraints) {
-                final showMesh = constraints.maxWidth >= 720;
+                final showAmbient = constraints.maxWidth >= 720;
+                final showMesh = showAmbient;
                 final showVia =
                     constraints.maxWidth >= 560 && world.selectedRungId != null;
                 return Row(
                   children: [
-                    Flexible(
-                      child: _WorldSegment(
-                        world: world,
-                        onOpenModels: onOpenModels,
+                    if (_worldSegmentVisible(world)) ...[
+                      Flexible(
+                        child: _WorldSegment(
+                          world: world,
+                          onOpenModels: onOpenModels,
+                        ),
                       ),
-                    ),
-                    _SegmentDivider(),
+                      _SegmentDivider(),
+                    ],
                     Flexible(
                       child: _BackendSegment(
                         world: world,
                         onOpenModels: onOpenModels,
                       ),
                     ),
+                    // Harness ADR 0156 §6 — queue health rides the edge
+                    // while there is any (a resting queue says nothing),
+                    // on the wide layout only: it yields its label before
+                    // the daemon's arm button ever shrinks.
+                    if (showAmbient)
+                      Flexible(
+                        child: _QueueSegment(world: world, onTap: onOpenWork),
+                      ),
                     if (showMesh) ...[
                       _SegmentDivider(),
                       _MeshSegment(backends: backends),
@@ -135,10 +149,14 @@ final class StatusEdge extends StatelessWidget {
                       ),
                       _SegmentDivider(),
                     ],
-                    _AttentionSegment(
-                      world: world,
-                      onOpenInbox: onOpenInbox,
-                      compact: constraints.maxWidth < 560,
+                    // Flexible so a long named refusal in the world
+                    // segment ellipsizes instead of starving the count.
+                    Flexible(
+                      child: _AttentionSegment(
+                        world: world,
+                        onOpenInbox: onOpenInbox,
+                        compact: constraints.maxWidth < 560,
+                      ),
                     ),
                   ],
                 );
@@ -155,10 +173,19 @@ final class StatusEdge extends StatelessWidget {
       context.l10n.statusEdgeVia(rung);
 }
 
-/// The daemon segment: live / down / arming / arm-failed, with the
-/// ONE-click arm when the world is down (G2's acceptance: a click
-/// converges a dead daemon to live, findings render, never a spinner
-/// without an end).
+/// Whether the edge has anything HUMAN to say about agents. A resting
+/// app with no queued work says nothing: the process is not a status the
+/// reader asked for. Only a live/starting/failed helper or work that
+/// actually waits puts a segment here.
+bool _worldSegmentVisible(final WorldStateService world) =>
+    world.daemonLive ||
+    world.armState != WorldArmState.idle ||
+    world.agentsUnsupported ||
+    world.queueHealth.queued > 0 ||
+    world.agentsWaitReason != null;
+
+/// The agents segment: only human state — ready, starting, failed, or
+/// off-because-work-waits. The process itself never appears as a chip.
 final class _WorldSegment extends StatelessWidget {
   const _WorldSegment({required this.world, required this.onOpenModels});
 
@@ -183,18 +210,15 @@ final class _WorldSegment extends StatelessWidget {
         keyName: 'edge.world',
         dotColor: la.danger,
         label: l10n.statusEdgeArmFailed(world.armError ?? 'retry'),
-        onTap: () {
-          onOpenModels();
-          unawaited(world.armWorld());
-        },
+        onTap: onOpenModels,
       );
     }
     if (world.daemonLive) {
       return _EdgeSegment(
         keyName: 'edge.world',
-        // 3d — the world creature: awake and calm while the daemon
-        // lives, asleep while it is down (DESIGN v2: it sleeps ONLY
-        // when the daemon is down). The label stays the state's word.
+        // 3d — the world creature: awake and calm while the helper
+        // lives, asleep when it is off (DESIGN v2). The words carry
+        // the state; the creature only keeps it company.
         leading: const CreatureMark(
           actorId: kWorldCreatureId,
           mood: CreatureMood.calm,
@@ -206,11 +230,16 @@ final class _WorldSegment extends StatelessWidget {
         onTap: onOpenModels,
       );
     }
+    if (world.agentsUnsupported) {
+      return _EdgeSegment(
+        keyName: 'edge.world',
+        label: l10n.agentsUnavailableHere,
+      );
+    }
+    // Off, and a real need waits: one context-only control to ask.
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        // The label ellipsizes before the Arm button ever shrinks: the
-        // action stays clickable at any width.
         Flexible(
           child: _EdgeSegment(
             keyName: 'edge.world',
@@ -230,7 +259,8 @@ final class _WorldSegment extends StatelessWidget {
   }
 }
 
-/// The edge's one action button: arm the world (G2).
+/// The edge's context-only control: asks for agents when work waits.
+/// `edge.arm` is kept as a widget-key alias for the agent UI contract.
 final class _ArmButton extends StatelessWidget {
   const _ArmButton({required this.world});
 
@@ -248,7 +278,7 @@ final class _ArmButton extends StatelessWidget {
         child: GestureDetector(
           key: const ValueKey('edge.arm'),
           behavior: HitTestBehavior.opaque,
-          onTap: () => unawaited(world.armWorld()),
+          onTap: () => unawaited(world.requestAgents()),
           child: Container(
             height: 18,
             padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -303,6 +333,45 @@ final class _BackendSegment extends StatelessWidget {
         if (primary.health?.detail != null) '${primary.health!.detail}',
       ].join(' · '),
       onTap: onOpenModels,
+    );
+  }
+}
+
+/// The queue segment (harness ADR 0156 §6): running, queued and
+/// waiting-on-you counts while any of them is non-zero — the ambient
+/// fact that work is moving, stuck or addressed to the human. The
+/// executor's presence rides the tooltip (the Work screen states it);
+/// a resting queue renders nothing at all.
+final class _QueueSegment extends StatelessWidget {
+  const _QueueSegment({required this.world, required this.onTap});
+
+  final WorldStateService world;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(final BuildContext context) {
+    final health = world.queueHealth;
+    if (health.quiet) return const SizedBox.shrink();
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _SegmentDivider(),
+        // Flexible INSIDE this row: the label ellipsizes under a tight
+        // edge instead of overflowing it (a non-flex child of a
+        // min-sized row is measured unbounded).
+        Flexible(
+          child: _EdgeSegment(
+            keyName: 'edge.queue',
+            label: context.l10n.statusEdgeQueue(
+              health.running,
+              health.queued,
+              health.waitingOnYou,
+            ),
+            tooltip: executorFactLabel(context.l10n, world.executor),
+            onTap: onTap,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -408,10 +477,7 @@ final class _EdgeSegment extends StatelessWidget {
     Widget segment = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (leading case final lead?) ...[
-          lead,
-          const SizedBox(width: 8),
-        ],
+        if (leading case final lead?) ...[lead, const SizedBox(width: 8)],
         if (spinner)
           LaSpinner(
             size: 9,

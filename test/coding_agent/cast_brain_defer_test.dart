@@ -8,6 +8,7 @@ import 'package:http/testing.dart';
 import 'package:lastanswer/data_journal/realm_bot_host.dart';
 import 'package:lastanswer/data_journal/realm_world.dart';
 import 'package:lastanswer/ui_chat/actor_brain.dart';
+import 'package:xsoulspace_inference_core/xsoulspace_inference_core.dart';
 
 /// G6 — the `cast:` brainRef grammar (the discovered palette as a bot
 /// brain) and the defer-to-daemon law (one answerer per actor).
@@ -201,6 +202,13 @@ final class _ScriptedBrain implements ActorBrain {
     required final String system,
     required final List<BrainTurn> turns,
   }) async => 'scripted';
+
+  @override
+  Future<BrainToolResult> generateWithTools({
+    required String system,
+    required List<BrainTurn> turns,
+    ToolRegistry? registry,
+  }) async => BrainToolResult(text: await generate(system: system, turns: turns));
 
   @override
   Stream<String>? streamGenerate({

@@ -68,6 +68,22 @@ const defaultChatTemperature = 0.7;
 /// of the echo evidence. 1.0 (off) is one query parameter away.
 const defaultChatRepetitionPenalty = 1.1;
 
+/// One generation plus the tool calls that produced it. Brains without a
+/// native tool channel return an empty [toolCalls] and let the host parse
+/// declared action envelopes out of [text] — the same contract the local
+/// models were bench-proven on (ADR 0121).
+final class BrainToolResult {
+  const BrainToolResult({
+    required this.text,
+    this.toolCalls = const <ToolCall>[],
+    this.meta = const <String, Object?>{},
+  });
+
+  final String text;
+  final List<ToolCall> toolCalls;
+  final Map<String, Object?> meta;
+}
+
 /// One conversation turn as the brain sees it: the actor's own past
 /// utterances are assistant turns, everyone else's are user turns.
 final class BrainTurn {
@@ -100,6 +116,19 @@ abstract interface class ActorBrain {
     required String system,
     required List<BrainTurn> turns,
   });
+
+  /// Tool-aware completion. The default keeps every existing brain usable:
+  /// it answers as plain text with no calls, and the host still parses
+  /// declared envelopes from that text. A brain with a native tool channel
+  /// overrides this and passes [registry] to its inference client.
+  Future<BrainToolResult> generateWithTools({
+    required String system,
+    required List<BrainTurn> turns,
+    ToolRegistry? registry,
+  }) async {
+    final text = await generate(system: system, turns: turns);
+    return BrainToolResult(text: text);
+  }
 }
 
 /// The local part of a `local:` brainRef, parsed.
@@ -744,6 +773,46 @@ final class _LocalCastBrain implements ActorBrain {
   }
 
   @override
+  Future<BrainToolResult> generateWithTools({
+    required String system,
+    required List<BrainTurn> turns,
+    ToolRegistry? registry,
+  }) async {
+    final ledger = LocalRuntimeLedger.instance;
+    final watch = Stopwatch()..start();
+    ledger.beginRun(cast);
+    try {
+      final reply = await _engineHost.generate(
+        cast: cast,
+        system: system,
+        turns: turns,
+        temperature: temperature,
+        repetitionPenalty: repetitionPenalty,
+        loraPath: loraPath,
+        loraScale: loraScale,
+        registry: registry,
+      );
+      final result = _checkedToolReply(reply);
+      watch.stop();
+      ledger.endRun(
+        cast,
+        tokens: approxTokens(result.text),
+        elapsed: watch.elapsed,
+      );
+      return result;
+    } on Object catch (error) {
+      watch.stop();
+      ledger.failRun(cast, switch (error) {
+        final BrainGenerationFailed failed =>
+          '${failed.code} · ${failed.message}',
+        final BrainUnavailable unavailable => unavailable.reason,
+        _ => '$error',
+      });
+      rethrow;
+    }
+  }
+
+  @override
   Stream<String> streamGenerate({
     required String system,
     required List<BrainTurn> turns,
@@ -777,6 +846,15 @@ final class OpenRouterBrain implements ActorBrain {
     required this._resolveApiKey,
     this.reasoningOverride,
   });
+
+  @override
+  Future<BrainToolResult> generateWithTools({
+    required String system,
+    required List<BrainTurn> turns,
+    ToolRegistry? registry,
+  }) async => BrainToolResult(
+    text: await generate(system: system, turns: turns),
+  );
 
   @override
   String get ref => 'openrouter:$model';
@@ -844,6 +922,15 @@ final class SubscriptionBrain implements ActorBrain {
     this.reasoningOverride,
   });
 
+  @override
+  Future<BrainToolResult> generateWithTools({
+    required String system,
+    required List<BrainTurn> turns,
+    ToolRegistry? registry,
+  }) async => BrainToolResult(
+    text: await generate(system: system, turns: turns),
+  );
+
   final String providerId;
   final String model;
   final InferenceClient Function() createClient;
@@ -895,6 +982,15 @@ final class PaletteCastBrain implements ActorBrain {
     this.httpClient,
     this.reasoningOverride,
   });
+
+  @override
+  Future<BrainToolResult> generateWithTools({
+    required String system,
+    required List<BrainTurn> turns,
+    ToolRegistry? registry,
+  }) async => BrainToolResult(
+    text: await generate(system: system, turns: turns),
+  );
 
   final CastBrainDecl decl;
   final String? Function() resolveApiKey;
@@ -1011,8 +1107,21 @@ String _checkedResult(InferenceResult<InferenceResponse> result) {
 }
 
 /// Maps the engine isolate's reply to text or the typed brain errors.
-String _checkedReply(Map<String, Object?> reply) {
-  if (reply['ok'] == true) return reply['text'] as String? ?? '';
+String _checkedReply(Map<String, Object?> reply) =>
+    _checkedToolReply(reply).text;
+
+/// The tool-aware sibling of [_checkedReply]: keeps the parsed calls so
+/// the host can execute them. Execution is NEVER done in the isolate.
+BrainToolResult _checkedToolReply(Map<String, Object?> reply) {
+  if (reply['ok'] == true) {
+    return BrainToolResult(
+      text: reply['text'] as String? ?? '',
+      toolCalls: [
+        for (final raw in (reply['toolCalls'] as List? ?? const <Object?>[]))
+          if (raw is Map) ToolCall.fromJson(Map<String, dynamic>.from(raw)),
+      ],
+    );
+  }
   final code = '${reply['code'] ?? 'unknown'}';
   final message = '${reply['message'] ?? 'no message'}';
   if (reply['retryable'] == true) {
@@ -1042,6 +1151,7 @@ Map<String, Object?> _engineRequest({
   String? loraPath,
   double loraScale = 1.0,
   bool stream = false,
+  ToolRegistry? registry,
 }) => <String, Object?>{
   'id': id,
   'op': 'generate',
@@ -1056,7 +1166,30 @@ Map<String, Object?> _engineRequest({
   'repetitionPenalty': ?repetitionPenalty,
   'loraPath': ?loraPath,
   'loraScale': loraScale,
+  // Sendable only: the engine isolate renders tool contracts into the
+  // prompt and parses calls; EXECUTION stays on the host (ADR 0121).
+  if (registry != null) 'tools': registry.getToolsJsons(),
 };
+
+/// Rebuild a prompt-only registry inside the engine isolate. The `execute`
+/// callbacks never run there — they are host-side authority.
+ToolRegistry? _toolRegistryFromWire(Object? raw) {
+  if (raw is! List) return null;
+  final registry = ToolRegistry();
+  for (final entry in raw) {
+    if (entry is! Map) continue;
+    final name = '${entry['name'] ?? ''}';
+    if (name.isEmpty) continue;
+    registry.register(
+      ToolDef(
+        name: ToolName(name),
+        description: '${entry['description'] ?? ''}',
+        execute: (arguments) async => null,
+      ),
+    );
+  }
+  return registry;
+}
 
 BrainTurn _turnFromJson(Object? raw) => switch (raw) {
   final Map raw => BrainTurn(
@@ -1303,6 +1436,7 @@ final class BrainEngineServer {
           reasoningEffort: request['reasoningEffort'] as String?,
           includeReasoning: request['includeReasoning'] as bool?,
         ),
+        toolRegistry: _toolRegistryFromWire(request['tools']),
       );
       if (!result.success) {
         final error = result.error;
@@ -1321,6 +1455,11 @@ final class BrainEngineServer {
         'id': id,
         'ok': true,
         'text': result.data?.presentationText ?? result.data?.rawOutput ?? '',
+        if ((result.data?.toolCalls ?? const <ToolCall>[]).isNotEmpty)
+          'toolCalls': [
+            for (final call in result.data?.toolCalls ?? const <ToolCall>[])
+              call.toJson(),
+          ],
       };
     } on BrainUnavailable catch (error) {
       return <String, Object?>{
@@ -1449,6 +1588,7 @@ final class _EngineIsolateHost {
     String? loraPath,
     double loraScale = 1.0,
     void Function(String)? onDelta,
+    ToolRegistry? registry,
   }) async {
     final enginePort = await _ensureStarted();
     final id = _nextId++;
@@ -1466,6 +1606,7 @@ final class _EngineIsolateHost {
         loraPath: loraPath,
         loraScale: loraScale,
         stream: onDelta != null,
+        registry: registry,
       ),
     );
     try {

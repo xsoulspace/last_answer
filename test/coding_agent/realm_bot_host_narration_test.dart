@@ -6,6 +6,7 @@ import 'package:headless_core/headless_core.dart';
 import 'package:lastanswer/data_journal/realm_bot_host.dart';
 import 'package:lastanswer/data_journal/realm_world.dart';
 import 'package:lastanswer/ui_chat/actor_brain.dart';
+import 'package:xsoulspace_inference_core/xsoulspace_inference_core.dart';
 
 /// A scripted brain: every generate() parks a completer the test settles
 /// (with a reply text or an error), so the narration phases are
@@ -34,6 +35,13 @@ final class _ScriptedBrain implements ActorBrain {
     _pending.add(done);
     return done.future;
   }
+
+  @override
+  Future<BrainToolResult> generateWithTools({
+    required String system,
+    required List<BrainTurn> turns,
+    ToolRegistry? registry,
+  }) async => BrainToolResult(text: await generate(system: system, turns: turns));
 
   @override
   Stream<String>? streamGenerate({

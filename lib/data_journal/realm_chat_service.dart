@@ -172,6 +172,11 @@ final class RealmChatService extends ChangeNotifier {
   /// is constructed still applies.
   AcpTurnWorker? Function(ActorProfile actor)? createAcpWorker;
 
+  /// Read-only owner config document for in-app bot posture (tools,
+  /// memory, ray). The shell wires this from WorldStateService; null
+  /// keeps the deny-by-default floor.
+  Map<String, Object?>? Function()? botConfigReader;
+
   /// The incremental actor-bindings fold (ADR 0120/0143 read path):
   /// the `realm_actors` table is read ONCE at bind (adopted from the
   /// roster re-materialization's scan), then only journal-tail
@@ -562,6 +567,9 @@ final class RealmChatService extends ChangeNotifier {
           resolveSubscription: (final providerId, final model) =>
               resolveSubscription?.call(providerId, model),
           createAcpWorker: (final actor) => createAcpWorker?.call(actor),
+          // Late-bound like the subscription resolver: the shell wires
+          // the config reader after construction, before ensureReady.
+          configReader: () => botConfigReader?.call(),
           daemonOwnsActor: daemonOwnsActor,
           debugStartDispatcher: _debugStartBotDispatcher,
           onChanged: notifyListeners,

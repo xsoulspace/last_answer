@@ -257,6 +257,10 @@ class _AppShellState extends State<AppShell> {
     // source, and the daemon's liveness becomes the defer law's input.
     _service.resolveCastRung = _worldState.castDeclFor;
     _service.daemonLiveGetter = () => _worldState.daemonLive;
+    // In-app bot posture (tools/memory/ray) reads the owner's config
+    // through the same door the palette uses — propose/apply stays the
+    // only writer (harness ADR 0090).
+    _service.botConfigReader = _worldState.readConfigDocument;
     // Harness ADR 0154 §6 — the Work surfaces' item verbs ride the ONE
     // seated human: the chat service owns the identity (it is seated
     // when the world opens), the read model borrows it per call.

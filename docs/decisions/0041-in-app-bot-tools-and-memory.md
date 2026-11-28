@@ -1,0 +1,108 @@
+# ADR 0041 — In-app bots can read, remember and retrieve
+
+- Status: accepted
+- Date: 2026-11-28
+- Extends: ADR 0023/0024 (bot host), ADR 0121 (declared actions), ADR 0122
+  (context viewport), ADR 0136 (cache projection), harness ADR 0095/0096
+  (memory sections)
+
+## Context
+
+In-app model actors (`local:`, `openrouter:`, `subscription:`, palette
+`cast:`) had a persona, a brain and a journal window — but no tools. The
+native client could render tool contracts and parse calls, yet no
+`ToolRegistry` was passed to `infer` and `ToolDef.execute` was never
+invoked. A declared action envelope therefore failed with
+`tool_call_unbound` and surfaced as `degraded:`/`failed:`. The same bots
+had no durable memory at all; only daemon-backed actors and external
+coding seats got the harness `agent_memory` surface.
+
+Long texts made both gaps visible. The model saw a quantized tail window
+but could not pan back to an omitted beat; a 30k-char beat could decide
+the tier by average estimate; and disclosure was gated on `compressed`,
+so a 42-beat thread at W=24 dropped 18 beats while telling the model
+nothing.
+
+## Decision
+
+### 1. One projection, two paths
+
+`ContextPlan.resolve` now accepts actual per-beat character lengths and
+the absolute beat number. It computes the quantized front itself and
+reports `omittedBeats`/`pageStart`, so disclosure is driven by the
+window actually built, never by a separate flag. A new shared module in
+`xsoulspace_agentic_host` (`dispatch_projection.dart`) is the one home for
+head+tail span projection, viewport disclosure and speaker-turn grouping.
+Both the in-app bot host and the daemon actor loop call it, so the same
+page projects identically on either backend.
+
+### 2. The missing host half of tooling
+
+`ActorBrain` gains `generateWithTools`, which threads a `ToolRegistry`
+through the engine isolate into `client.infer`. Execution stays on the
+host; the isolate only renders contracts and parses calls. A
+`BotDispatchLoop` ports the proven `RealmActorToolLoop` shape: sorted
+contracts in the frozen head, append-only turns across rounds, declared
+JSON envelopes for brains without a native tool channel, idle/work
+bounds, a repeat-stall breaker, named repair/invalid-action results and
+head+tail result projection with a pan route.
+
+Streaming is preserved: round one still streams token-by-token to
+narration; if it emitted a tool envelope, the loop executes that already
+generated text instead of paying for a second first round. Tool activity
+is narrated and never becomes a partial durable beat; the final answer
+is still one `session.say`.
+
+### 3. Deny-by-default posture
+
+The read floor (`thread_read`, bounded by `afterBeat`/`limit`) is always
+available. `thread_search`, `say`, durable tool-activity beats and memory
+are armed only by an explicit `realm_bot_tools` key in the harness-owned
+config document, read through the existing propose/apply door. No bot
+gets credentials, `local_seat`, shell/run, operator verbs or the debug
+app-MCP intents (those are external-driver surfaces, not model tools).
+
+### 4. Memory and retrieval
+
+`HarnessMemoryTools` is reused with an app workspace resolver and a
+host-injected actor id: a bot writes its own private log, never the
+human's or another actor's. A bounded 480-byte `wake` rides the volatile
+tail before the addressed beat; a best-effort `note` records one concrete
+actor-scope fact after the reply. Transcript content is never copied to
+the commons. `thread_search` returns keyword hits with a `droppedHits`
+count and names `page-only` when the harness world ray index is offline,
+instead of pretending a full ray ran.
+
+## Consequences
+
+- Cache law survives: contracts are sorted, the head is byte-stable, all
+  volatile state (disclosure, tool results, memory wake, ray hits) rides
+  the tail, and each tool round strictly appends turns.
+- A local bot can now answer about beat 3 of a long thread via
+  `thread_read` instead of guessing from a compressed tail.
+- Privacy: actor memory is per actor with host-injected identity; project
+  scope stays sealed; commons is never auto-populated from conversations.
+- Product gate from `0003-agents-live-in-docs.md` is honoured: memory is
+  off until the owner arms it through the harness config.
+
+## Falsifiers
+
+1. A bot asked about beat 3 of a 200-beat thread calls `thread_read` and
+   answers correctly without replaying the whole thread.
+2. Consecutive dispatches keep the prefix property: round *k*'s prompt is
+   a prefix of round *k+1*'s, with no cache-hit regression.
+3. A 30k-char beat no longer evicts the rest of the window.
+4. A narrowed window prints the exact omitted count even when
+   `compressed == false`.
+5. A tool envelope never yields `tool_call_unbound`.
+6. One durable final beat per dispatch; tool activity is never a partial
+   answer.
+7. A private note written by one bot is unreadable by another actor.
+
+## Acceptance evidence
+
+- `fvm flutter analyze`: no errors.
+- `test/coding_agent/dispatch_wiring_test.dart`: 10/10.
+- Harness `test/dispatch_projection_test.dart`: 5/5.
+- Targeted suites: `bot_context_plan_test`, `realm_bot_host_narration_test`,
+  `cast_brain_defer_test`: all passing.

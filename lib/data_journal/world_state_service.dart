@@ -1987,6 +1987,13 @@ final class WorldStateService extends ChangeNotifier {
       ),
   ]);
 
+  /// The owner's config document as a read-only map. Used for posture
+  /// decisions (bot tools, memory, ray); never a write door — config
+  /// authority stays harness-owned and goes through propose/apply.
+  Map<String, Object?> readConfigDocument() =>
+      _readJsonMap(_paletteConfigPath ?? _configCandidates().last) ??
+      <String, Object?>{};
+
   /// Validates + saves a `model_palette` JSON document into the
   /// discovered config file (G7 first step: the editor writes the REAL
   /// palette document with harness-grade named refusals; a `.bak`

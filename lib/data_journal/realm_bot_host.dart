@@ -25,10 +25,23 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show VoidCallback, visibleForTesting;
 import 'package:headless_core/headless_core.dart';
 import 'package:lastanswer/data_agents/acp/acp_turn_worker.dart';
+import 'package:lastanswer/data_journal/bot_dispatch_loop.dart';
 import 'package:lastanswer/data_journal/realm_world.dart';
 import 'package:lastanswer/ui_chat/actor_brain.dart';
 import 'package:xsoulspace_agentic_harness/xsoulspace_agentic_harness.dart';
 import 'package:xsoulspace_agentic_host/xsoulspace_agentic_host.dart';
+
+/// The app's project root as the harness memory module sees it. Project
+/// scope is sealed to this workspace; an actor's private log is addressed
+/// by its own id (host-injected — a bot cannot write as the human).
+final class _AppMemoryWorkspace implements MemoryWorkspaceResolver {
+  const _AppMemoryWorkspace(this.root);
+
+  final String root;
+
+  @override
+  String contextWorkspace(final String docId) => root;
+}
 
 /// Two bots politely addressing each other stop after this many
 /// consecutive bot beats in one thread.
@@ -206,6 +219,7 @@ final class RealmBotHost {
     this.debugBrainOverride,
     this.onChanged,
     this.onWake,
+    this.configReader,
     this.debugStartDispatcher = true,
   });
 
@@ -235,6 +249,16 @@ final class RealmBotHost {
   /// Notified once per wake with the fresh beats (the UI subscribes to
   /// this instead of polling the journal itself — one scan, one copier).
   final void Function(List<Map<String, Object?>> beats)? onWake;
+
+  /// Read-only owner config for bot posture. Null keeps the deny-by-
+  /// default floor (the read tool only); the shell wires the world's
+  /// config document through the chat service.
+  final Map<String, Object?>? Function()? configReader;
+
+  /// The posture resolved once at construction from [configReader].
+  late final BotToolPosture toolPosture = BotToolPosture.fromConfig(
+    configReader?.call(),
+  );
 
   /// G6 — the defer-to-daemon law: when the harness daemon's actor
   /// loops are armed, the actors IT owns (a `cast:` brainRef, or a
@@ -392,6 +416,7 @@ final class RealmBotHost {
           profile: actor,
           brain: brain,
           roster: actors,
+          posture: toolPosture,
           onChanged: onChanged,
         );
         _loops[actor.actorId] = loop;
@@ -654,6 +679,7 @@ final class _BotLoop {
     required this.profile,
     required this.brain,
     required Iterable<ActorProfile> roster,
+    this.posture = const BotToolPosture(),
     this.onChanged,
   }) : _displayNames = {
          for (final actor in roster) actor.actorId: actor.displayName,
@@ -666,7 +692,14 @@ final class _BotLoop {
   final RealmWorld world;
   final ActorProfile profile;
   final ActorBrain brain;
+  final BotToolPosture posture;
   final Map<String, String> _displayNames;
+
+  /// Actor/project/commons memory, built only when the owner's posture
+  /// arms it. Null means the tool is not registered at all.
+  HarnessMemoryTools? _memoryFor() => posture.memory
+      ? HarnessMemoryTools(backend: _AppMemoryWorkspace(world.root))
+      : null;
   final Set<String> _botActorIds;
   final void Function()? onChanged;
 
@@ -750,6 +783,125 @@ final class _BotLoop {
     await _reply(session, beat);
   }
 
+  /// Deny-by-default registry for one dispatch. The read floor is always
+  /// present; every other verb is gated by the owner's config posture.
+  /// `thread_read` is the highest-value long-text tool: a small local
+  /// brain can pan back to an older beat instead of answering from a
+  /// compressed tail. The authority is the BOT's session, never the
+  /// human's — visibility is enforced by the kernel read.
+  ToolRegistry _toolRegistryFor(RealmWorldSession session, String threadId) {
+    final registry = ToolRegistry()
+      ..register(
+        ToolDef.encode(
+          name: const ToolName('thread_read'),
+          description:
+              'Read a bounded page of beats from a conversation. '
+              'Arguments: threadId (optional, defaults to the current '
+              'thread), afterBeat (int, default 0), limit (int, max 128). '
+              'Returns beat numbers, authors and text with a hasMore flag.',
+          execute: (arguments) async {
+            final args = arguments is Map
+                ? Map<String, Object?>.from(arguments)
+                : <String, Object?>{};
+            final target = '${args['threadId'] ?? threadId}';
+            final after = (args['afterBeat'] as num?)?.toInt() ?? 0;
+            final limit = ((args['limit'] as num?)?.toInt() ?? 32).clamp(
+              1,
+              128,
+            );
+            final read = await world.conversation().read(
+              actor: session.authority,
+              threadId: target,
+              afterBeat: after < 0 ? 0 : after,
+              limit: limit,
+            );
+            return <String, Object?>{
+              'threadId': target,
+              'lastBeat': read['lastBeat'],
+              'hasMore': read['hasMore'] ?? false,
+              'beats': [
+                for (final entry in (read['beats']! as List).cast<Map>())
+                  <String, Object?>{
+                    'beat': entry['beat'],
+                    'author': entry['author'],
+                    'text': entry['text'],
+                  },
+              ],
+            };
+          },
+        ),
+      );
+    // Ranked-ish retrieval in the volatile tail. When the harness world
+    // ray index is offline this degrades to a bounded page keyword scan
+    // and NAMES the degradation — it never pretends a full ray ran.
+    if (posture.ray) {
+      registry.register(
+        ToolDef.encode(
+          name: const ToolName('thread_search'),
+          description:
+              'Find beats in a conversation by keyword. '
+              'Arguments: query (string), threadId (optional), limit '
+              '(default 8, max 20). Returns matching beat numbers, '
+              'authors and text plus a droppedHits count and the '
+              'retrieval mode.',
+          execute: (arguments) async {
+            final args = arguments is Map
+                ? Map<String, Object?>.from(arguments)
+                : <String, Object?>{};
+            final query = '${args['query'] ?? ''}'.toLowerCase();
+            final target = '${args['threadId'] ?? threadId}';
+            final limit = ((args['limit'] as num?)?.toInt() ?? 8).clamp(1, 20);
+            if (query.isEmpty) {
+              return <String, Object?>{
+                'error': 'query_required',
+                'mode': 'page-only',
+              };
+            }
+            final read = await world.conversation().read(
+              actor: session.authority,
+              threadId: target,
+              limit: 128,
+            );
+            final beats = (read['beats']! as List).cast<Map>();
+            final matches = [
+              for (final entry in beats)
+                if ('${entry['text'] ?? ''}'.toLowerCase().contains(query))
+                  entry,
+            ];
+            final hits = matches.take(limit).toList();
+            return <String, Object?>{
+              'threadId': target,
+              'query': query,
+              'mode': 'page-only',
+              'droppedHits': matches.length - hits.length,
+              'hits': [
+                for (final entry in hits)
+                  <String, Object?>{
+                    'beat': entry['beat'],
+                    'author': entry['author'],
+                    'text': entry['text'],
+                  },
+              ],
+            };
+          },
+        ),
+      );
+    }
+    // The harness memory tool with a HOST-INJECTED actor id: a bot can
+    // write its own private log and read the project log, but can never
+    // write as the human or another actor.
+    if (posture.memory) {
+      registry.register(
+        agentMemoryTool(
+          memory: _memoryFor()!,
+          actorId: profile.actorId,
+          docId: 'realm-actor',
+        ),
+      );
+    }
+    return registry;
+  }
+
   Future<void> _reply(RealmWorldSession session, Map beat) async {
     final threadId = beat['threadId']! as String;
     final author = beat['author']! as String;
@@ -786,18 +938,29 @@ final class _BotLoop {
     // so the head stays byte-stable per (actor, persona) across
     // dispatches (ADR 0136; also fixes the latent "Reply to <yourself>"
     // when the bot answered its own room).
-    final system = _persona(
+    // Tool contracts ride the FROZEN head (sorted names, byte-stable per
+    // (actor, posture)) so the first streamed round and every later tool
+    // round see identical bytes. The registry itself stays host-side.
+    final registry = _toolRegistryFor(session, threadId);
+    final persona = _persona(
       displayName: _displayNames[profile.actorId] ?? profile.displayName,
       role: profile.role,
     );
+    final system = '$persona\n${workDiscipline(registry)}';
+    // Exact sizing: the plan now estimates the chars the QUANTIZED window
+    // actually carries, and reports the exact omitted count itself. One
+    // 30k-char beat can no longer silently decide the tier, and the
+    // disclosure line below cannot drift from the projection.
+    final beatChars = [
+      for (final entry in page) (entry['text']! as String).length,
+    ];
     final plan = ContextPlan.resolve(
       profile: botContextProfileFor(profile.brainRef),
       systemChars: system.length,
-      promptChars: page.fold<int>(
-        0,
-        (sum, entry) => sum + (entry['text']! as String).length,
-      ),
+      promptChars: beatChars.fold<int>(0, (sum, n) => sum + n),
       beatCount: page.length,
+      beatChars: beatChars,
+      absoluteBeatCount: current,
     );
     final windowStart = quantizedWindowStart(
       beatCount: current,
@@ -820,27 +983,87 @@ final class _BotLoop {
     }
 
     // Reply grounding: the ADDRESSED beat rides as the FINAL user turn,
-    // speaker-prefixed (the grounding tail names the reply target the
-    // head no longer carries), plus — when the plan had to compress —
-    // one honest line about the viewport (compression is a decision the
-    // model is told about, never a silent squeeze).
+    // speaker-prefixed. The viewport line is emitted whenever the window
+    // is narrower than the page — NOT merely when the plan stepped a tier
+    // down — and names the exact pan route. All of it rides the volatile
+    // tail; the head stays byte-stable.
     final addressedText = (beat['text']! as String).trim();
     final currentBeat = beat['beat']! as int;
     final replyingTo = _displayNames[author] ?? author;
-    final grounding = plan.compressed
-        ? '$replyingTo: $addressedText\n'
-              '(You see the newest ${window.length} beats; older ones '
-              'remain in the thread.)'
-        : '$replyingTo: $addressedText';
-    final turns = [
+    final panRoute =
+        'thread_read(threadId:$threadId, afterBeat:0, '
+        'limit:${plan.omittedBeats})';
+    final disclosure = viewportDisclosure(
+      omittedBeats: plan.omittedBeats,
+      shownBeats: window.length,
+      panRoute: panRoute,
+    );
+    // Oversized HISTORY beats get the same head+tail projection and named
+    // pan route as tool results; the addressed beat is the question and
+    // always stays whole. Consecutive same-author beats then fold into
+    // one speaker turn, so a thought sent in several messages arrives as
+    // one utterance (durable beats are untouched).
+    final historyBeats = [
       for (final entry in window)
-        if (entry['beat'] != currentBeat)
-          BrainTurn(
-            fromMe: entry['author'] == profile.actorId,
-            content: entry['text']! as String,
-          ),
+        if (entry['beat'] != currentBeat) entry,
+    ];
+    final projected = [
+      for (final entry in historyBeats)
+        DispatchBeat(
+          beat: entry['beat']! as int,
+          author: '${entry['author'] ?? ''}',
+          text: projectDispatchSpan(
+            text: entry['text']! as String,
+            budget: plan.resultBudgetChars,
+            panRoute:
+                'thread_read(threadId:$threadId, '
+                'beat:${entry['beat']})',
+          ).text,
+        ),
+    ];
+    final groups = groupDispatchBeats(
+      beats: projected,
+      selfActorId: profile.actorId,
+      displayName: (id) => _displayNames[id] ?? id,
+    );
+    final grounding =
+        '$replyingTo: $addressedText'
+        '${disclosure.isEmpty ? '' : '\n$disclosure'}';
+    final turns = [
+      for (final group in groups)
+        BrainTurn(fromMe: group.fromMe, content: group.render()),
       BrainTurn(fromMe: false, content: grounding),
     ];
+    // Actor memory rides the VOLATILE TAIL, never the frozen head: a
+    // bounded 480-byte wake keeps the prefix cache intact (the daemon
+    // precedent). It is inserted BEFORE the addressed beat, which must
+    // remain the final turn.
+    if (posture.memory) {
+      try {
+        final wake = await _memoryFor()!.execute(<String, Object?>{
+          'op': 'wake',
+          'docId': 'realm-actor',
+          'actor': profile.actorId,
+          'scope': 'actor',
+          'budgetBytes': 480,
+        });
+        final lines = (wake['lines'] as List? ?? const <Object?>[])
+            .map((line) => '$line')
+            .where((line) => line.trim().isNotEmpty)
+            .toList();
+        if (lines.isNotEmpty) {
+          turns.insert(
+            turns.length - 1,
+            BrainTurn(
+              fromMe: false,
+              content: '(from memory) ${lines.join('\n')}',
+            ),
+          );
+        }
+      } on Object {
+        // No memory log yet is a quiet first run, never a failed reply.
+      }
+    }
     // Wave 3A: the brain is about to run — the narration names WHAT it
     // works on (the thread topic; a topic-less thread keeps the actor).
     final topic = '${read['topic'] ?? ''}';
@@ -850,23 +1073,44 @@ final class _BotLoop {
     );
     final String reply;
     try {
+      // Round one streams token-by-token into the narration — a LIVE
+      // preview, never a durable beat. If the brain asked for tools, the
+      // loop executes those calls from this already-generated text; no
+      // second first-round request, so streaming stays cheap.
+      final buffer = StringBuffer();
       final stream = brain.streamGenerate(system: system, turns: turns);
       if (stream != null) {
-        // Live preview only: every cleaned slice updates the one-line
-        // narration, while the durable reply is still written ONCE below.
-        final buffer = StringBuffer();
         await for (final slice in stream) {
           buffer.write(slice);
+          final candidate = buffer.toString().trim();
+          final envelopeIntent =
+              candidate.startsWith('{') ||
+              candidate.startsWith('[') ||
+              candidate.contains('```');
           _setNarration(
             BotNarrationState.generating,
             detail: topic.isNotEmpty ? topic : replyingTo,
-            partial: buffer.toString(),
+            // Never narrate raw tool JSON as if it were an answer.
+            partial: envelopeIntent ? null : cleanBotReply(candidate),
           );
         }
-        reply = cleanBotReply(buffer.toString());
       } else {
-        reply = cleanBotReply(
-          await brain.generate(system: system, turns: turns),
+        buffer.write(await brain.generate(system: system, turns: turns));
+      }
+      final generated = await BotDispatchLoop(
+        brain: brain,
+        registry: registry,
+        posture: posture,
+        resultBudgetChars: plan.resultBudgetChars,
+        onActivity: (line) =>
+            _setNarration(BotNarrationState.generating, detail: line),
+      ).run(system: system, turns: turns, seedText: buffer.toString());
+      reply = cleanBotReply(generated.text);
+      if (generated.usedTools) {
+        _setNarration(
+          BotNarrationState.generating,
+          detail: '${generated.toolCalls.length} tool call(s)',
+          partial: reply,
         );
       }
       _failureStreak = 0;
@@ -933,6 +1177,25 @@ final class _BotLoop {
         addressedTo: room.isEmpty ? <String>[author] : room,
         addressedReply: true,
       );
+      // Boundary note: a CONCRETE actor-scope fact, never transcript text
+      // and never a commons broadcast (ADR 0096 privacy law). Best-effort
+      // — a failed note warns and never fails the task.
+      if (posture.memory) {
+        try {
+          await _memoryFor()!.execute(<String, Object?>{
+            'op': 'note',
+            'docId': 'realm-actor',
+            'actor': profile.actorId,
+            'scope': 'actor',
+            'threadId': threadId,
+            'text':
+                'Replied in thread $threadId'
+                '${topic.trim().isEmpty ? '' : ' about ${topic.trim()}'}.',
+          });
+        } on Object {
+          // Memory is an enrichment, not the reply's acceptance gate.
+        }
+      }
       _setStatus('listening');
     } on DurableRealmRefusal catch (refusal) {
       _setStatus('failed: ${refusal.code}');

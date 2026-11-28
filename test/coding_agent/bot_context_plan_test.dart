@@ -7,6 +7,7 @@ import 'package:lastanswer/data_journal/realm_bot_host.dart';
 import 'package:lastanswer/data_journal/realm_world.dart';
 import 'package:lastanswer/ui_chat/actor_brain.dart';
 import 'package:xsoulspace_agentic_host/xsoulspace_agentic_host.dart';
+import 'package:xsoulspace_inference_core/xsoulspace_inference_core.dart';
 
 /// 1f — the endless-participation laws (ADR 0122/0136) in the in-app
 /// bot loop: the frozen head is BYTE-STABLE across dispatches (no
@@ -38,6 +39,13 @@ final class _CapturingBrain implements ActorBrain {
     _pending.add(done);
     return done.future;
   }
+
+  @override
+  Future<BrainToolResult> generateWithTools({
+    required String system,
+    required List<BrainTurn> turns,
+    ToolRegistry? registry,
+  }) async => BrainToolResult(text: await generate(system: system, turns: turns));
 
   @override
   Stream<String>? streamGenerate({
@@ -187,7 +195,9 @@ void main() {
         for (final turn in brain.turnsLog[0].take(brain.turnsLog[0].length - 1))
           turn.content,
       ];
-      expect(firstWindowTexts.first, 'history line ${startFirst + 1}');
+      // History turns are now speaker-named (ADR 0123 parity with the
+      // daemon path), so the beat text rides under its author's label.
+      expect(firstWindowTexts.first, contains('history line ${startFirst + 1}'));
     }, timeout: const Timeout(Duration(minutes: 4)));
   });
 

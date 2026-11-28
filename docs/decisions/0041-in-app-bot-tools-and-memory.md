@@ -99,13 +99,21 @@ instead of pretending a full ray ran.
   second retrieval algorithm. Keyword hits enter first; focused-thread
   beats follow; `keywordHitsDropped` is reported. A named `page-only`
   fallback remains only for an algorithm refusal.
-- The shell's `inspector` tab now opens with a usable GLOBAL
+- The shell's `inspector` tab now contains ONLY a usable GLOBAL
   `WorldObservabilitySurface` (daemon/executor/arm, narrations, loop
   telemetry, work/verdicts, tool-activity feed) reading the services the
-  shell already provides. The deep harness inspector stays mounted
-  beneath it as an explicit opt-in view; it was empty in normal use
-  because it needs a paired session registry. The surface is
-  complementary to the room-scoped work strip, not a duplicate.
+  shell already provides. The dead paired-session harness pane was
+  REMOVED from the tab — it needed a registry normal app use never
+  populates and produced a second, empty "no live actor work" panel.
+  Deep harness inspection remains on its own fullscreen page. The
+  `world_inspector_state` debug verb reads the live services instead of
+  the removed pane. The tab is complementary to the room-scoped work
+  strip, not a duplicate of it.
+- Small-cast hygiene: a historical runaway beat is collapsed on the READ
+  side before it can be fed back as assistant turns (the journal stays
+  verbatim), copied speaker labels are stripped before a durable write,
+  the echo guard excludes the addressed instruction beat, and a short
+  reply-only rule rides last in the system head.
 
 ## Falsifiers
 

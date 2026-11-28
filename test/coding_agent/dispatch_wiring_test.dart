@@ -233,6 +233,31 @@ void main() {
     );
   });
 
+  test('a trailing self-signature is removed without touching the answer', () {
+    expect(
+      stripTrailingSignature('FINAL-CLEAN-OK\nEcsaiGuide, the model.', [
+        'EcsaiGuide',
+      ]),
+      'FINAL-CLEAN-OK',
+    );
+    expect(
+      stripTrailingSignature('FINAL-CLEAN-OK\nECSAI-GUIDE, the model.', [
+        'EcsaiGuide',
+      ]),
+      'FINAL-CLEAN-OK',
+    );
+    expect(
+      stripTrailingSignature('EcsaiGuide, the model.', ['EcsaiGuide']),
+      '',
+    );
+    expect(
+      stripTrailingSignature('One real answer.\nA second real line.', [
+        'EcsaiGuide',
+      ]),
+      'One real answer.\nA second real line.',
+    );
+  });
+
   test('tool activity round-trips as a typed attachment', () {
     final activity = BotToolActivity(
       tool: 'thread_read',

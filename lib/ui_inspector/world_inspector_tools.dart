@@ -1,5 +1,8 @@
 import 'dart:convert';
 
+import 'package:lastanswer/data_journal/bot_tool_activity.dart';
+import 'package:lastanswer/data_journal/realm_chat_service.dart';
+import 'package:lastanswer/data_journal/world_state_service.dart';
 import 'package:lastanswer/ui_inspector/external_worlds_stub.dart'
     if (dart.library.io) 'package:lastanswer/ui_inspector/external_worlds_io.dart'
     as external_worlds;
@@ -15,9 +18,8 @@ import 'package:xsoulspace_agentic_host/xsoulspace_agentic_host.dart';
 /// human sees (product DESIGN §5: one state, many projections; §8: the
 /// debugState projection is the agent contract).
 ///
-/// - `world_inspector_state` — the pane's status rule + sample as data
-///   ([WorldInspectorPane.lastProjection]) plus the registry's live
-///   sessions; names the addressable registry keys.
+/// - `world_inspector_state` — the live world observability read (the
+///   inspector tab's own services) plus any paired agent-doc sessions.
 /// - `world_inspector_seed` — registers [seedScriptedSessions] into the
 ///   session registry (kind `test`) and focuses the worker. SCRIPTED
 ///   FIXTURE, debug builds only: the output says so, and pane/verb output
@@ -114,33 +116,70 @@ Set<AgentCallEntry> worldInspectorMcpEntries() => {
   ),
   mcpToolkitTool(
     handler: (final parameters) {
-      final projection = WorldInspectorPane.lastProjection;
       final sessions = [
         for (final entry in HarnessSessionRegistry.instance.sessions.entries)
           {'id': entry.key, ...entry.value.state.toJson()},
       ];
-      if (projection == null) {
-        return MCPCallResult(
-          message:
-              'No world inspector pane is open (it mounts under an agent '
-              'doc). Live sessions: ${sessions.length}.',
-          parameters: {'ok': sessions.isNotEmpty, 'sessions': sessions},
-        );
-      }
-      final pending = projection.sessions
-          .where((final s) => s.pendingPermission != null)
-          .length;
-      final external = WorldInspectorPane.externalOverride.value != null;
+      // The tab is now the ALWAYS-LIVE world observability read: it no
+      // longer depends on a paired session registry. Read the same
+      // services the human sees (the pane is gone), and keep the
+      // registry section only for agent-doc sessions that still exist.
+      final world = WorldStateService.debugInstances.isEmpty
+          ? null
+          : WorldStateService.debugInstances.last;
+      final chat = RealmChatService.debugInstances.isEmpty
+          ? null
+          : RealmChatService.debugInstances.last;
+      final observability = <String, Object?>{
+        'worldPresent': world != null,
+        'chatPresent': chat != null,
+        if (world != null) ...{
+          'daemonLive': world.daemonLive,
+          'executorLive': world.executorLive,
+          'armState': '${world.armState}',
+          'openWorkItems': world.openWorkItems.length,
+          'tasks': world.tasks.length,
+          'verdicts': world.verdicts.length,
+          'telemetry': [
+            for (final item in world.telemetryByActor.values)
+              {
+                'actor': item.actorId,
+                'rounds': item.rounds,
+                'toolCalls': item.toolCalls,
+                'cachedTokens': item.cachedTokens,
+                'promptTokens': item.promptTokens,
+              },
+          ],
+        },
+        if (chat != null) ...{
+          'narrations': [
+            for (final entry in chat.botNarration.entries)
+              {'actor': entry.key, 'status': entry.value.statusLine},
+          ],
+          'toolActivity': [
+            for (final beat in chat.beats)
+              if (BotToolActivity.from(
+                    beat['attachments'] as List? ?? const <Object?>[],
+                  )
+                  case final activity?)
+                {
+                  'beat': beat['beat'],
+                  'tool': activity.tool,
+                  'result': activity.result,
+                },
+          ],
+        },
+      };
       return MCPCallResult(
         message:
-            'World inspector: ${projection.summary}'
-            '${pending > 0 ? ' — answer via the doc surface verb '
-                      'agent_permission_answer' : ''}'
-            '${external ? ' (EXTERNAL world attached — read-only)' : ''}.',
+            'World inspector: live world observability '
+            '${world == null ? '(no shell service bound)' : 'bound'} — '
+            'daemon ${world?.daemonLive ?? false}, '
+            '${chat?.botNarration.length ?? 0} actor narration(s); '
+            '${sessions.length} paired agent-doc session(s).',
         parameters: {
-          'ok': true,
-          'external': external,
-          ...projection.toJson(),
+          'ok': world != null || sessions.isNotEmpty,
+          'observability': observability,
           'sessions': sessions,
         },
       );
@@ -148,11 +187,11 @@ Set<AgentCallEntry> worldInspectorMcpEntries() => {
     definition: MCPToolDefinition(
       name: 'world_inspector_state',
       description:
-          'Read the world inspector pane under the open agent doc: the '
-          'status rule (live sessions, running, pending permissions), the '
-          'inspector sample (rows, sampled session), and every live '
-          'registry session with its beats. Equal reader of the pane the '
-          'human sees — never a widget scrape.',
+          'Read the live world observability the inspector tab shows: '
+          'daemon/executor/arm, work items, verdicts, actor narrations, '
+          'loop telemetry and durable tool activity, plus any paired '
+          'agent-doc sessions in the registry. Same services the human '
+          'sees — never a widget scrape.',
       inputSchema: ObjectSchema.fromMap(_emptySchema()),
     ),
   ),

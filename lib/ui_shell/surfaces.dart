@@ -42,8 +42,6 @@ import 'package:lastanswer/ui_automations/ui_automations.dart';
 import 'package:lastanswer/ui_browser/browser_strings.dart';
 import 'package:lastanswer/ui_browser/workspace_browser.dart';
 import 'package:lastanswer/ui_chat/world_chat_surface.dart';
-import 'package:lastanswer/ui_inspector/world_binding_store.dart';
-import 'package:lastanswer/ui_inspector/world_inspector_pane.dart';
 import 'package:lastanswer/ui_inspector/world_observability_surface.dart';
 import 'package:lastanswer/ui_models/models_view.dart';
 import 'package:lastanswer/ui_settings/ui_settings.dart';
@@ -706,81 +704,19 @@ final class _QuietViewNote extends StatelessWidget {
   );
 }
 
-/// The inspector view's embedding seam. [WorldInspectorPane] is a pure
-/// embed (no route, no scaffold, no MediaQuery sizing — the fullscreen
-/// page's Scaffold and close button are its own wrapper, not the
-/// pane's), and it polls the ONE session registry by default
-/// ([HarnessSessionRegistry.instance], the same index the doc surfaces
-/// register under) — so the view owes it only what the doc composition
-/// owns elsewhere: a store for the picked world binding. The binding
-/// pick is an IMPLEMENTATION DETAIL (plan v5 1c): the view persists the
-/// user's last choice ([WorldBindingStore], keyed by the view's own
-/// surface identity — a doc composition would key by the doc's) and
-/// auto-resolves it on mount, so the user is never asked
-/// to re-pick. The resolution is honest: a persisted world re-attaches
-/// only when its facade answers; an explicit disconnect persists as
-/// embedded; an unreachable persisted world degrades to embedded WITH a
-/// quiet note in the pane's own vocabulary ("unreachable — arm
-/// `ecsaid --serve`"). The pane stays stateless about persistence —
-/// its [WorldInspectorPane.onBindingChanged] is the ONE choice surface
-/// and the view writes every explicit choice back to the store.
-final class _InspectorTabEmbed extends StatefulWidget {
+/// The inspector tab's ONE surface. The paired-session harness pane was
+/// removed: it needed a `HarnessSessionRegistry` entry that normal app
+/// use never creates, so it showed "no live actor work" forever next to
+/// the real world data. Deep harness inspection stays available through
+/// its own fullscreen page; the tab is the compact, always-live read.
+final class _InspectorTabEmbed extends StatelessWidget {
   const _InspectorTabEmbed();
-
-  @override
-  State<_InspectorTabEmbed> createState() => _InspectorTabEmbedState();
-}
-
-final class _InspectorTabEmbedState extends State<_InspectorTabEmbed> {
-  /// The store key owning this view's binding choice: the shell-level
-  /// inspector's own surface identity (the store law is doc-keyed; a
-  /// doc composition would pass the doc's id instead).
-  static const String _docKey = kInspectorSurfaceId;
-
-  WorldBindingModel? _binding;
-
-  /// The quiet honest note when a persisted world was unreachable at
-  /// mount — the auto-resolution degraded to embedded and SAYS SO.
-  String? _degradedNote;
-
-  /// Bumped on every explicit user choice: an in-flight auto-resolution
-  /// never overrides a newer pick (stale-await guard).
-  int _choice = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    unawaited(_autoResolve());
-  }
-
-  /// The mount-time law: load the persisted choice and auto-attach —
-  /// the user already picked once, the pick survives the leaf swap.
-  Future<void> _autoResolve() async {
-    final choice = _choice;
-    final resolution = await resolvePersistedWorldBinding(docKey: _docKey);
-    if (!mounted || choice != _choice) return;
-    switch (resolution) {
-      case AttachWorldResolution(:final binding):
-        setState(() => _binding = binding);
-      case UnreachableWorldResolution(:final binding):
-        final label = binding.displayName.isNotEmpty
-            ? binding.displayName
-            : binding.worldId;
-        setState(
-          () => _degradedNote =
-              'last world $label unreachable — showing the embedded '
-              'world · arm `ecsaid --serve` at ${binding.endpoint}',
-        );
-      case EmbeddedWorldResolution():
-        break; // absence or explicit disconnect — embedded is the answer
-    }
-  }
 
   @override
   Widget build(final BuildContext context) {
     // A pane mounted without the shell's services (isolated tests, a
-    // deep link) has no world truth to show — the deep inspector below
-    // still mounts, and the observability section renders nothing.
+    // deep link) has no world truth to show — honest absence, never rows
+    // fabricated from an empty registry.
     WorldStateService? state;
     RealmChatService? conversations;
     try {
@@ -793,59 +729,10 @@ final class _InspectorTabEmbedState extends State<_InspectorTabEmbed> {
     } on Object {
       conversations = null;
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // The usable observability surface: world truth already in the
-        // shell's services. The deep harness inspector below stays mounted
-        // as an explicit opt-in view (it needs a paired session registry).
-        WorldObservabilitySurface(
-          key: const ValueKey('world_inspector.observability'),
-          world: state,
-          chat: conversations,
-        ),
-        // The degrade note: one quiet line in the existing vocabulary —
-        // honest absence, never a silent lie (the 1c law).
-        if (_degradedNote case final note?)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-            child: Text(
-              note,
-              key: const ValueKey('world_inspector.degraded'),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: context.laUi.micro.copyWith(color: context.shellMuted),
-            ),
-          ),
-        Expanded(
-          child: WorldInspectorPane(
-            binding: _binding,
-            // The view is a bounded surface: expanding fills the view, it
-            // does not open a fixed-height strip. Collapsed stays ONE
-            // status rule — the honest landing state (product DESIGN §10
-            // attention dial).
-            expandedHeight: double.infinity,
-            onBindingChanged: (final binding) {
-              // An explicit pick (connect OR disconnect) is the law from
-              // now on: it supersedes any in-flight resolution and
-              // persists — disconnect stores the explicit embedded state.
-              _choice++;
-              setState(() {
-                _binding = binding;
-                _degradedNote = null;
-              });
-              unawaited(
-                binding == null
-                    ? WorldBindingStore.saveEmbedded(docKey: _docKey)
-                    : WorldBindingStore.saveWorld(
-                        docKey: _docKey,
-                        binding: binding,
-                      ),
-              );
-            },
-          ),
-        ),
-      ],
+    return WorldObservabilitySurface(
+      key: const ValueKey('world_inspector.observability'),
+      world: state,
+      chat: conversations,
     );
   }
 }

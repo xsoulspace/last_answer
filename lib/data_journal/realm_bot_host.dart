@@ -63,7 +63,8 @@ String cleanBotReply(final String text) {
   var out = text
       .replaceAll(RegExp(r'<\|im_start\|>'), '')
       .replaceAll(RegExp(r'<\|im_end\|>'), '')
-      .replaceAll(RegExp(r'<\|endoftext\|>'), '');
+      .replaceAll(RegExp(r'<\|endoftext\|>'), '')
+      .replaceAll('</think>', '');
   final start = out.indexOf('<think>');
   if (start >= 0) {
     final close = out.indexOf('</think>', start + '<think>'.length);
@@ -71,19 +72,10 @@ String cleanBotReply(final String text) {
         out.substring(0, start) +
         (close < 0 ? '' : out.substring(close + '</think>'.length));
   }
-  // Small casts can fall into a repeated-line loop after a short answer.
-  // Three identical consecutive lines is a degeneration, not a list: keep
-  // the work before the run and the first line of it, nothing after.
-  final lines = out.split('\n').map((line) => line.trim()).toList();
-  for (var i = 2; i < lines.length; i++) {
-    if (lines[i].isNotEmpty &&
-        lines[i] == lines[i - 1] &&
-        lines[i] == lines[i - 2]) {
-      out = lines.take(i - 1).join('\n');
-      break;
-    }
-  }
-  return out.trim();
+  // Small casts can fall into a repeated-line loop; one shared guard at
+  // the write door AND at the read door keeps old runaway beats from
+  // re-poisoning later prompts.
+  return collapseRepeatedLines(out);
 }
 
 /// A small model that sees speaker-named history turns sometimes copies
@@ -106,6 +98,30 @@ String stripSpeakerPrefix(String text, Iterable<String> names) {
     }
   }
   return out.trim();
+}
+
+/// A tiny cast keeps appending its own name as a signature even after a
+/// "no signatures" rule. Remove trailing lines that OPEN with a known
+/// actor's name — the answer itself stays verbatim. This is output hygiene
+/// at the write door, not a rewrite of history.
+String stripTrailingSignature(String text, Iterable<String> names) {
+  final lines = text.split('\n').map((line) => line.trim()).toList();
+  while (lines.isNotEmpty && lines.last.isEmpty) {
+    lines.removeLast();
+  }
+  while (lines.isNotEmpty) {
+    final last = lines.last;
+    // `ECSAI-GUIDE`, `EcsaiGuide` and `ecsai-guide` are the same mark to
+    // a small cast: compare letter/digit runs, not raw spelling.
+    final normalized = last.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+    final isSignature = names.any((name) {
+      final n = name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+      return n.isNotEmpty && normalized.startsWith(n) && last.length <= 80;
+    });
+    if (!isSignature) break;
+    lines.removeLast();
+  }
+  return lines.join('\n').trim();
 }
 
 /// The in-app lane's context profile per brain grammar (the daemon's
@@ -1085,7 +1101,8 @@ final class _BotLoop {
       displayName: _displayNames[profile.actorId] ?? profile.displayName,
       role: profile.role,
     );
-    final system = '$persona\n${workDiscipline(registry)}';
+    final system =
+        '$persona\n${workDiscipline(registry)}\n${_BotLoop.replyOnlyRule}';
     // Exact sizing: the plan now estimates the chars the QUANTIZED window
     // actually carries, and reports the exact omitted count itself. One
     // 30k-char beat can no longer silently decide the tier, and the
@@ -1154,8 +1171,13 @@ final class _BotLoop {
         DispatchBeat(
           beat: entry['beat']! as int,
           author: '${entry['author'] ?? ''}',
+          // A historical bot runaway is NOT rewritten in the journal, but
+          // it must not be fed back as N assistant turns: collapse it in
+          // the view before projecting (the journal stays verbatim).
           text: projectDispatchSpan(
-            text: entry['text']! as String,
+            text: _botActorIds.contains(entry['author'])
+                ? collapseRepeatedLines(entry['text']! as String)
+                : entry['text']! as String,
             budget: plan.resultBudgetChars,
             panRoute:
                 'thread_read(threadId:$threadId, '
@@ -1253,10 +1275,11 @@ final class _BotLoop {
             ? (activity) => _writeToolBeat(session, threadId, activity)
             : null,
       ).run(system: system, turns: turns, seedText: buffer.toString());
-      reply = stripSpeakerPrefix(cleanBotReply(generated.text), [
-        ..._displayNames.values,
-        profile.displayName,
-      ]);
+      final knownNames = [..._displayNames.values, profile.displayName];
+      reply = stripTrailingSignature(
+        stripSpeakerPrefix(cleanBotReply(generated.text), knownNames),
+        knownNames,
+      );
       if (generated.usedTools) {
         _setNarration(
           BotNarrationState.generating,
@@ -1390,4 +1413,11 @@ final class _BotLoop {
       'The last message names who you are answering. '
       'Never repeat a message that was already said. '
       'No name labels, no signatures, no roleplay directions.';
+
+  /// Recency matters more than position for a 0.8B cast: the tool contracts
+  /// are appended after the persona, so the reply-only rule rides AFTER
+  /// them, last in the system head. Const, so the prefix stays byte-stable.
+  static const String replyOnlyRule =
+      'FINAL REPLY RULE: write ONLY your answer sentence — no name, no '
+      'label, no signature, no repeated lines.';
 }

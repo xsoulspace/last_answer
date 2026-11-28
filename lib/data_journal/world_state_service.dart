@@ -530,9 +530,15 @@ final class WorldStateService extends ChangeNotifier {
     this.debugWorldHome,
     this.debugDeviceHome,
   }) : _health = health ?? PaletteHealthStore() {
+    debugInstances.add(this);
     unawaited(_loadConfigRoot());
     unawaited(_loadAgentsMode());
   }
+
+  /// Debug seam for the observability MCP tool (like RealmChatService's):
+  /// the newest live service answers; a disposed service does not invent
+  /// world state.
+  static final List<WorldStateService> debugInstances = <WorldStateService>[];
 
   /// The device home the config chain reads (tests pin it so the
   /// operator's real global file never leaks into a fixture — the
@@ -2124,6 +2130,7 @@ final class WorldStateService extends ChangeNotifier {
     stopPolling();
     unawaited(_journalWatch?.cancel());
     _journalWatch = null;
+    debugInstances.remove(this);
     super.dispose();
   }
 }

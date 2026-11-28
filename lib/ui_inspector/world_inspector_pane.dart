@@ -67,6 +67,8 @@ class WorldInspectorPane extends StatefulWidget {
     this.binding,
     this.bindingSourceBuilder,
     this.onBindingChanged,
+    this.embeddedSource,
+    this.needsBuilder,
   });
 
   /// The registry to observe; null → the shared instance (the one index
@@ -105,6 +107,17 @@ class WorldInspectorPane extends StatefulWidget {
   /// caller (the doc surface's composition point) persists it into the
   /// doc payload.
   final ValueChanged<WorldBindingModel?>? onBindingChanged;
+
+  /// A product-owned source (Last Answer's realm world folded into an
+  /// [InspectorTrace]) used when no binding or external override is set.
+  /// The registry remains the default when this is null, so agent-doc
+  /// surfaces keep their exact old behavior.
+  final TraceSource? embeddedSource;
+
+  /// Fleet-level needs from product world state (pending permissions,
+  /// failed verdicts, waiting-on-you) folded into the SAME Answer Rail and
+  /// status rule as harness session needs. Null = harness-only needs.
+  final List<WorldInspectorNeed> Function()? needsBuilder;
 
   /// The latest projection, refreshed every build — the headless read for
   /// the `world_inspector_state` debug verb (equal readers, ADR 0009 D3).
@@ -267,7 +280,9 @@ class _WorldInspectorPaneState extends State<WorldInspectorPane> {
       if (builder != null) return builder(binding);
       return sourceForBinding(binding, token: _discovered?.token ?? '');
     }
-    return WorldInspectorPane.externalOverride.value ?? _source!;
+    return WorldInspectorPane.externalOverride.value ??
+        widget.embeddedSource ??
+        _source!;
   }
 
   @override
@@ -520,6 +535,7 @@ class _WorldInspectorPaneState extends State<WorldInspectorPane> {
     // The SAME list feeds the status rule AND the in-canvas rail (the
     // ONE needs source law — the bench never contradicts itself).
     final needs = [
+      ...?widget.needsBuilder?.call(),
       for (final s in sessions) ...[
         if (s.pendingPermission != null)
           WorldInspectorNeed(
@@ -653,7 +669,9 @@ class _WorldInspectorPaneState extends State<WorldInspectorPane> {
                         return Text(
                           // 1c vocabulary: the UX says ACTOR WORK —
                           // 'sessions' stay an implementation detail.
-                          'no live actor work — delegate a task from the doc',
+                          widget.embeddedSource != null
+                              ? 'realm world · ${needs.isEmpty ? 'nothing needs you' : attention}'
+                              : 'no live actor work — delegate a task from the doc',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: quiet,

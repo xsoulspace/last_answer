@@ -3,6 +3,10 @@ import 'package:lastanswer/app_scaffold.dart';
 import 'package:lastanswer/common_imports.dart';
 import 'package:lastanswer/ui_documents/project_route.dart';
 import 'package:lastanswer/ui_documents/project_view.dart';
+import 'package:lastanswer/data_journal/realm_chat_service.dart';
+import 'package:lastanswer/data_journal/world_state_service.dart';
+import 'package:lastanswer/ui_inspector/app_world_trace_source.dart';
+import 'package:lastanswer/ui_inspector/world_inspector_page.dart';
 import 'package:lastanswer/ui_onboarding/intro_screen.dart';
 import 'package:lastanswer/ui_paywall/paywall_flow.dart';
 import 'package:lastanswer/ui_paywall/paywall_screen.dart';
@@ -35,6 +39,10 @@ final appRouter = GoRouter(
               ),
             ),
             AppRoute(
+              '/home/inspector',
+              (final _) => const _InspectorRoutePage(),
+            ),
+            AppRoute(
               '/home/d/:docId',
               (final state) => ProjectRoute(
                 projectId: state.pathParameters['docId']!,
@@ -53,6 +61,23 @@ final appRouter = GoRouter(
     ),
   ],
 );
+
+/// The fullscreen inspector reads the shell's service providers through
+/// its OWN context — GoRouterState carries no BuildContext in this version.
+final class _InspectorRoutePage extends StatelessWidget {
+  const _InspectorRoutePage();
+
+  @override
+  Widget build(final BuildContext context) {
+    final world = context.read<WorldStateService?>();
+    final chat = context.read<RealmChatService?>();
+    return WorldInspectorFullScreenPage(
+      embeddedSource: world == null || chat == null
+          ? null
+          : AppWorldTraceSource(world: world, chat: chat),
+    );
+  }
+}
 
 /// Custom GoRoute sub-class to make the router declaration easier to read
 class AppRoute extends GoRoute {

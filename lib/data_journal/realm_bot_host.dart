@@ -60,11 +60,9 @@ const _transcriptPageLimit = 128;
 /// any brain that leaks ChatML tokens or a `<think>` span into a reply.
 /// The journal keeps the cleaned answer — a half token is not a fact.
 String cleanBotReply(final String text) {
-  var out = text
-      .replaceAll(RegExp(r'<\|im_start\|>'), '')
-      .replaceAll(RegExp(r'<\|im_end\|>'), '')
-      .replaceAll(RegExp(r'<\|endoftext\|>'), '')
-      .replaceAll('</think>', '');
+  var out = text.replaceAll(RegExp(r'<\|im_start\|>'), '');
+  // Remove a COMPLETE think span BEFORE deleting stray closing tags: the
+  // old order made a real `<think>` swallow the answer after it.
   final start = out.indexOf('<think>');
   if (start >= 0) {
     final close = out.indexOf('</think>', start + '<think>'.length);
@@ -72,6 +70,23 @@ String cleanBotReply(final String text) {
         out.substring(0, start) +
         (close < 0 ? '' : out.substring(close + '</think>'.length));
   }
+  out = out
+      .replaceAll('</think>', '')
+      .replaceAll(RegExp(r'<\|im_end\|>'), '')
+      .replaceAll(RegExp(r'<\|endoftext\|>'), '');
+  // A small cast that reproduces a ChatML turn header leaves the ROLE WORD
+  // after the bracket tokens are stripped. A bare role label is template
+  // debris, not prose — never let it land as a durable answer.
+  out = out
+      .split('\n')
+      .where(
+        (line) => !<String>{
+          'user',
+          'assistant',
+          'system',
+        }.contains(line.trim().toLowerCase()),
+      )
+      .join('\n');
   // Small casts can fall into a repeated-line loop; one shared guard at
   // the write door AND at the read door keeps old runaway beats from
   // re-poisoning later prompts.
@@ -274,6 +289,11 @@ final class RealmBotHost {
     this.configReader,
     this.debugStartDispatcher = true,
   });
+
+  /// Debug observability: the LAST dispatch's exact prompt shape, sampling
+  /// request, cleanup stages and echo comparison. Debug-only readers (the
+  /// inspector trace source) surface it; no durable beat carries it.
+  static Map<String, Object?>? lastDispatchPacket;
 
   /// Test seam: false builds the workers without the shared dispatcher
   /// (rebuild-rule tests never arm its 30s wake timer). Production stays
@@ -990,7 +1010,11 @@ final class _BotLoop {
             final args = arguments is Map
                 ? Map<String, Object?>.from(arguments)
                 : <String, Object?>{};
-            final text = '${args['text'] ?? ''}';
+            final names = [..._displayNames.values, profile.displayName];
+            final text = stripTrailingSignature(
+              stripSpeakerPrefix(cleanBotReply('${args['text'] ?? ''}'), names),
+              names,
+            );
             if (text.trim().isEmpty) {
               return <String, Object?>{'error': 'text_required'};
             }
@@ -1240,12 +1264,17 @@ final class _BotLoop {
     );
     final String reply;
     try {
-      // Round one streams token-by-token into the narration — a LIVE
-      // preview, never a durable beat. If the brain asked for tools, the
-      // loop executes those calls from this already-generated text; no
-      // second first-round request, so streaming stays cheap.
+      // The native Qwen STREAM path ignores temperature/repetitionPenalty
+      // (pure argmax) and strips think spans per delta. For a 0.8B cast
+      // that is the signature-loop root cause, so the DURABLE answer comes
+      // from the sampled non-streaming path. Streaming stays a preview for
+      // brains whose stream actually honors the binding.
+      final ref = profile.brainRef.trim();
+      final sampledPath = ref.startsWith('local:') || ref == 'cast:qwen';
       final buffer = StringBuffer();
-      final stream = brain.streamGenerate(system: system, turns: turns);
+      final stream = sampledPath
+          ? null
+          : brain.streamGenerate(system: system, turns: turns);
       if (stream != null) {
         await for (final slice in stream) {
           buffer.write(slice);
@@ -1261,20 +1290,25 @@ final class _BotLoop {
             partial: envelopeIntent ? null : cleanBotReply(candidate),
           );
         }
-      } else {
-        buffer.write(await brain.generate(system: system, turns: turns));
       }
-      final generated = await BotDispatchLoop(
-        brain: brain,
-        registry: registry,
-        posture: posture,
-        resultBudgetChars: plan.resultBudgetChars,
-        onActivity: (line) =>
-            _setNarration(BotNarrationState.generating, detail: line),
-        onToolBeat: posture.toolBeats
-            ? (activity) => _writeToolBeat(session, threadId, activity)
-            : null,
-      ).run(system: system, turns: turns, seedText: buffer.toString());
+      final generated =
+          await BotDispatchLoop(
+            brain: brain,
+            registry: registry,
+            posture: posture,
+            resultBudgetChars: plan.resultBudgetChars,
+            onActivity: (line) =>
+                _setNarration(BotNarrationState.generating, detail: line),
+            onToolBeat: posture.toolBeats
+                ? (activity) => _writeToolBeat(session, threadId, activity)
+                : null,
+          ).run(
+            system: system,
+            turns: turns,
+            // No greedy seed for local casts: round one must use the sampled
+            // generateWithTools path.
+            seedText: buffer.isEmpty ? null : buffer.toString(),
+          );
       final knownNames = [..._displayNames.values, profile.displayName];
       reply = stripTrailingSignature(
         stripSpeakerPrefix(cleanBotReply(generated.text), knownNames),
@@ -1287,6 +1321,21 @@ final class _BotLoop {
           partial: reply,
         );
       }
+      // Debug-only dispatch packet for the inspector trace — no prompt
+      // text or model output is ever written into a durable beat.
+      RealmBotHost.lastDispatchPacket = <String, Object?>{
+        'actor': profile.actorId,
+        'threadId': threadId,
+        'brainRef': profile.brainRef,
+        'sampledPath': sampledPath,
+        'systemChars': system.length,
+        'turns': turns.length,
+        'rounds': generated.rounds,
+        'tools': generated.toolCalls,
+        'rawChars': generated.text.length,
+        'cleaned': reply,
+        'at': DateTime.now().toUtc().toIso8601String(),
+      };
       _failureStreak = 0;
     } on BrainUnavailable catch (error) {
       _setStatus('failed: ${error.reason}');

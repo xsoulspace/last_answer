@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:lastanswer/data_journal/bot_tool_activity.dart';
+import 'package:lastanswer/data_journal/realm_bot_host.dart';
 import 'package:lastanswer/data_journal/realm_chat_service.dart';
 import 'package:lastanswer/data_journal/world_state_service.dart';
 import 'package:lastanswer/ui_inspector/external_worlds_stub.dart'
@@ -120,10 +121,9 @@ Set<AgentCallEntry> worldInspectorMcpEntries() => {
         for (final entry in HarnessSessionRegistry.instance.sessions.entries)
           {'id': entry.key, ...entry.value.state.toJson()},
       ];
-      // The tab is now the ALWAYS-LIVE world observability read: it no
-      // longer depends on a paired session registry. Read the same
-      // services the human sees (the pane is gone), and keep the
-      // registry section only for agent-doc sessions that still exist.
+      // The tab is the FULL pane again, now fed by the app's own world
+      // trace source. Report BOTH its headless projection (needs, sample,
+      // rule) and the live service facts that back the bands.
       final world = WorldStateService.debugInstances.isEmpty
           ? null
           : WorldStateService.debugInstances.last;
@@ -170,16 +170,19 @@ Set<AgentCallEntry> worldInspectorMcpEntries() => {
           ],
         },
       };
+      final projection = WorldInspectorPane.lastProjection;
       return MCPCallResult(
         message:
-            'World inspector: live world observability '
-            '${world == null ? '(no shell service bound)' : 'bound'} — '
-            'daemon ${world?.daemonLive ?? false}, '
-            '${chat?.botNarration.length ?? 0} actor narration(s); '
+            'World inspector: ${projection?.summary ?? 'no sampled pane'} — '
+            'live world observability '
+            '${world == null ? '(no shell service bound)' : 'bound'}; '
             '${sessions.length} paired agent-doc session(s).',
         parameters: {
-          'ok': world != null || sessions.isNotEmpty,
+          'ok': projection != null || world != null || sessions.isNotEmpty,
+          if (projection != null) ...projection.toJson(),
+          'external': WorldInspectorPane.externalOverride.value != null,
           'observability': observability,
+          'lastDispatch': RealmBotHost.lastDispatchPacket,
           'sessions': sessions,
         },
       );

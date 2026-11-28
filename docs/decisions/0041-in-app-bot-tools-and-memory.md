@@ -99,21 +99,26 @@ instead of pretending a full ray ran.
   second retrieval algorithm. Keyword hits enter first; focused-thread
   beats follow; `keywordHitsDropped` is reported. A named `page-only`
   fallback remains only for an algorithm refusal.
-- The shell's `inspector` tab now contains ONLY a usable GLOBAL
-  `WorldObservabilitySurface` (daemon/executor/arm, narrations, loop
-  telemetry, work/verdicts, tool-activity feed) reading the services the
-  shell already provides. The dead paired-session harness pane was
-  REMOVED from the tab — it needed a registry normal app use never
-  populates and produced a second, empty "no live actor work" panel.
-  Deep harness inspection remains on its own fullscreen page. The
-  `world_inspector_state` debug verb reads the live services instead of
-  the removed pane. The tab is complementary to the room-scoped work
-  strip, not a duplicate of it.
-- Small-cast hygiene: a historical runaway beat is collapsed on the READ
-  side before it can be fed back as assistant turns (the journal stays
-  verbatim), copied speaker labels are stripped before a durable write,
-  the echo guard excludes the addressed instruction beat, and a short
-  reply-only rule rides last in the system head.
+- The shell's `inspector` tab is the FULL `WorldInspectorPane` again —
+  status rule and ranked needs, 3D scene, 2D bands, command palette and
+  persisted binding — now fed by `AppWorldTraceSource`: Last Answer's
+  tasks, work items, telemetry, permissions, verdicts, narrations, beats
+  and tool activity materialize into the harness `InspectorTrace` model.
+  The earlier reduction to a short read was a misdiagnosis: the pane's
+  SOURCE (a paired-session registry) was empty, not the instrument. The
+  short duplicate surface was removed, the fullscreen page got a real
+  `/home/inspector` route, and `world_inspector_state` reports both the
+  pane projection and live service facts.
+- Small-cast hygiene: the durable answer for a local cast comes from the
+  SAMPLED non-streaming path (the native stream ignores temperature and
+  repetition penalty and decoded argmax loops on the signature line);
+  think-span/EOS cleanup runs on the accumulated stream, not per delta;
+  a historical runaway beat is collapsed on READ before it re-enters as
+  assistant turns; the `say` tool and `cleanBotReply` share the same
+  sanitizer; ChatML role words and stray closing tags never land in a
+  beat. A debug-only dispatch packet (prompt shape, sampling path,
+  cleanup stages, echo decision) rides the inspector trace, never a
+  durable beat.
 
 ## Falsifiers
 

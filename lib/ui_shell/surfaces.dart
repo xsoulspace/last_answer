@@ -42,7 +42,9 @@ import 'package:lastanswer/ui_automations/ui_automations.dart';
 import 'package:lastanswer/ui_browser/browser_strings.dart';
 import 'package:lastanswer/ui_browser/workspace_browser.dart';
 import 'package:lastanswer/ui_chat/world_chat_surface.dart';
-import 'package:lastanswer/ui_inspector/world_observability_surface.dart';
+import 'package:lastanswer/ui_inspector/app_world_trace_source.dart';
+import 'package:lastanswer/ui_inspector/world_binding_store.dart';
+import 'package:lastanswer/ui_inspector/world_inspector_pane.dart';
 import 'package:lastanswer/ui_models/models_view.dart';
 import 'package:lastanswer/ui_settings/ui_settings.dart';
 import 'package:lastanswer/ui_shell/actor_info_surface.dart';
@@ -704,19 +706,55 @@ final class _QuietViewNote extends StatelessWidget {
   );
 }
 
-/// The inspector tab's ONE surface. The paired-session harness pane was
-/// removed: it needed a `HarnessSessionRegistry` entry that normal app
-/// use never creates, so it showed "no live actor work" forever next to
-/// the real world data. Deep harness inspection stays available through
-/// its own fullscreen page; the tab is the compact, always-live read.
-final class _InspectorTabEmbed extends StatelessWidget {
+/// The FULL inspector tab: the real `WorldInspectorPane` (status rule,
+/// needs, 3D scene, 2D bands, palette, binding) fed by an app-backed trace
+/// source. The old pane was empty in normal use only because its source
+/// was a harness session registry that chat-only sessions never populate;
+/// the fix was to give it Last Answer's own world as a source, not to
+/// delete the instrument.
+final class _InspectorTabEmbed extends StatefulWidget {
   const _InspectorTabEmbed();
 
   @override
+  State<_InspectorTabEmbed> createState() => _InspectorTabEmbedState();
+}
+
+final class _InspectorTabEmbedState extends State<_InspectorTabEmbed> {
+  static const String _docKey = kInspectorSurfaceId;
+
+  WorldBindingModel? _binding;
+  String? _degradedNote;
+  int _choice = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_autoResolve());
+  }
+
+  Future<void> _autoResolve() async {
+    final choice = _choice;
+    final resolution = await resolvePersistedWorldBinding(docKey: _docKey);
+    if (!mounted || choice != _choice) return;
+    switch (resolution) {
+      case AttachWorldResolution(:final binding):
+        setState(() => _binding = binding);
+      case UnreachableWorldResolution(:final binding):
+        final label = binding.displayName.isNotEmpty
+            ? binding.displayName
+            : binding.worldId;
+        setState(
+          () => _degradedNote =
+              'last world $label unreachable — showing the embedded '
+              'world · arm `ecsaid --serve` at ${binding.endpoint}',
+        );
+      case EmbeddedWorldResolution():
+        break;
+    }
+  }
+
+  @override
   Widget build(final BuildContext context) {
-    // A pane mounted without the shell's services (isolated tests, a
-    // deep link) has no world truth to show — honest absence, never rows
-    // fabricated from an empty registry.
     WorldStateService? state;
     RealmChatService? conversations;
     try {
@@ -729,10 +767,70 @@ final class _InspectorTabEmbed extends StatelessWidget {
     } on Object {
       conversations = null;
     }
-    return WorldObservabilitySurface(
-      key: const ValueKey('world_inspector.observability'),
-      world: state,
-      chat: conversations,
+    final world = state;
+    final chat = conversations;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (_degradedNote case final note?)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+            child: Text(
+              note,
+              key: const ValueKey('world_inspector.degraded'),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: context.laUi.micro.copyWith(color: context.shellMuted),
+            ),
+          ),
+        Expanded(
+          child: WorldInspectorPane(
+            binding: _binding,
+            // The embedded tab defaults to the linear/graph 2D bands —
+            // readable at a glance in a narrow pane and free of the
+            // asset-heavy 3D scene. The fullscreen route keeps the scene.
+            showScene: false,
+            expandedHeight: double.infinity,
+            embeddedSource: world == null || chat == null
+                ? null
+                : AppWorldTraceSource(world: world, chat: chat),
+            needsBuilder: world == null
+                ? null
+                : () => [
+                    for (final permission in world.permissions)
+                      WorldInspectorNeed(
+                        severity: 'permission',
+                        title:
+                            'perm: ${permission.title} · '
+                            '${permission.sessionId}',
+                        actorId: permission.actorId ?? permission.sessionId,
+                      ),
+                    for (final verdict in world.verdicts)
+                      if (verdict.state == 'failed')
+                        WorldInspectorNeed(
+                          severity: 'failed',
+                          title: 'fail: ${verdict.line} · ${verdict.id}',
+                          actorId: verdict.id,
+                        ),
+                  ]..sort((a, b) => a.rank.compareTo(b.rank)),
+            onBindingChanged: (final binding) {
+              _choice++;
+              setState(() {
+                _binding = binding;
+                _degradedNote = null;
+              });
+              unawaited(
+                binding == null
+                    ? WorldBindingStore.saveEmbedded(docKey: _docKey)
+                    : WorldBindingStore.saveWorld(
+                        docKey: _docKey,
+                        binding: binding,
+                      ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }

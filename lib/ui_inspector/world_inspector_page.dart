@@ -1,6 +1,6 @@
-
 import 'package:lastanswer/common_imports.dart';
 import 'package:lastanswer/ui_inspector/world_inspector_pane.dart';
+import 'package:xsoulspace_agentic_harness_inspector/xsoulspace_agentic_harness_inspector.dart';
 
 /// The world inspector as a standalone full-screen page (ADR 0023:
 /// observability lives in Settings/a menu, not embedded under every
@@ -11,11 +11,13 @@ final class WorldInspectorFullScreenPage extends StatelessWidget {
   const WorldInspectorFullScreenPage({
     this.binding,
     this.onBindingChanged,
+    this.embeddedSource,
     super.key,
   });
 
   final WorldBindingModel? binding;
   final ValueChanged<WorldBindingModel?>? onBindingChanged;
+  final TraceSource? embeddedSource;
 
   @override
   Widget build(final BuildContext context) => LaScaffold(
@@ -50,8 +52,8 @@ final class WorldInspectorFullScreenPage extends StatelessWidget {
             child: WorldInspectorPane(
               expandedHeight: double.infinity,
               binding: binding,
-              onBindingChanged:
-                  onBindingChanged ?? (final _) {},
+              embeddedSource: embeddedSource,
+              onBindingChanged: onBindingChanged ?? (final _) {},
             ),
           ),
         ],

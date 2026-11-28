@@ -201,6 +201,18 @@ void main() {
     expect(seenTurns.last.sublist(0, seenTurns.first.length), seenTurns.first);
   });
 
+  test('think span and ChatML debris never reach a durable beat', () {
+    expect(
+      cleanBotReply('<think>private reasoning</think>The real answer.'),
+      'The real answer.',
+    );
+    expect(cleanBotReply('<think>unfinished reasoning'), '');
+    expect(
+      cleanBotReply('user\nassistant\nA clean answer.</think>'),
+      'A clean answer.',
+    );
+  });
+
   test('a repeated-line degeneration is collapsed at the write door', () {
     final cleaned = cleanBotReply(
       'ECHO-FIX-OK\n'

@@ -72,6 +72,10 @@ const List<AppIntentSpec> appIntentCatalog = [
     summary: 'Open or reuse the DM thread with an actor and select it.'),
   AppIntentSpec(name: 'realm_chat_create_channel', group: 'world',
     summary: 'Create a named channel with member actors and select it.'),
+  AppIntentSpec(name: 'realm_chat_channel_members', group: 'world',
+    summary:
+        "List a channel's members, or add/remove actors (the human is "
+        'permanent).'),
   AppIntentSpec(name: 'realm_chat_open_session', group: 'world',
     summary:
         'Open a declared session thread (machine-life room, ADR 0145) '
@@ -96,12 +100,6 @@ const List<AppIntentSpec> appIntentCatalog = [
     group: 'doc',
     summary:
         'Converse with the addressed product world while coding continues.',
-  ),
-  AppIntentSpec(
-    name: 'agent_product_autonomy',
-    group: 'doc',
-    summary:
-        'Start, inspect or pause the addressed autonomous board-sample product.',
   ),
   AppIntentSpec(
     name: 'agent_doc_configure_native',
@@ -142,18 +140,6 @@ const List<AppIntentSpec> appIntentCatalog = [
     group: 'workbench',
     summary: 'Operate the editable project workbench.',
   ),
-  AppIntentSpec(
-    name: 'agent_meaning_experiment_create',
-    group: 'doc',
-    summary: 'Prepare and open a reversible change experiment.',
-  ),
-  AppIntentSpec(
-    name: 'agent_meaning_change',
-    group: 'doc',
-    summary:
-        'Preview, apply or roll back the explicitly bound greeting experiment.',
-  ),
-
   // App shell — where the user IS and what the screen focuses. The
   // catalog publishes ITSELF (a controller's first call is a tool too).
   AppIntentSpec(
@@ -380,6 +366,54 @@ const List<AppIntentSpec> appIntentCatalog = [
     summary:
         "DEBUG ONLY — request this device's seat from the host "
         'seat channel and drive agent_doc_state over it (ADR 0072 §5).',
+  ),
+  AppIntentSpec(
+    name: 'world_observe',
+    group: 'inspector',
+    summary:
+        'Read the whole observable app world as one paged observation '
+        '(chat, actors, tasks, memory, thinking, assets, grants, health, '
+        'surfaces). Read-only; available in release.',
+  ),
+  AppIntentSpec(
+    name: 'world_act',
+    group: 'inspector',
+    summary:
+        'Write shape for the observation surface: deny-by-default, '
+        'harness-config gated, no new write authority. DEBUG only; '
+        'dryRun echoes verb/id.',
+  ),
+  // App shell chrome — the same bridge the visible shell owns, published
+  // here because a controller must be able to name what it drives.
+  AppIntentSpec(
+    name: 'shell_state',
+    group: 'app',
+    summary: 'Read the shell layout document: docks, pane groups and tabs.',
+  ),
+  AppIntentSpec(
+    name: 'shell_toggle_dock',
+    group: 'app',
+    summary: 'Flip the rooms-column dock.',
+  ),
+  AppIntentSpec(
+    name: 'shell_open_tab',
+    group: 'app',
+    summary: 'Open a published tab id in a shell pane group.',
+  ),
+  AppIntentSpec(
+    name: 'shell_close_tab',
+    group: 'app',
+    summary: 'Close an open shell tab.',
+  ),
+  AppIntentSpec(
+    name: 'shell_split_active',
+    group: 'app',
+    summary: 'Move the active tab into a new pane group to the right.',
+  ),
+  AppIntentSpec(
+    name: 'shell_select_room',
+    group: 'app',
+    summary: 'Select a rooms-column row by its contract key.',
   ),
 ];
 

@@ -145,6 +145,55 @@ instead of pretending a full ray ran.
   and commands read the same world-derived records instead of an empty
   paired-session registry.
 
+### 7. One read surface for the whole app world (2026-11-29 follow-up)
+
+- `AppWorldObservationSource` (`lib/ui_inspector/app_world_observation.dart`)
+  folds everything observable from `RealmChatService` +
+  `WorldStateService` into the harness's ONE shared read model,
+  `WorldObservation` (ADR 0160). The sections are `chat/channels`,
+  `chat/dms`, `chat/threads`, `chat/beats` (durable text, `media v1`
+  entries and typed tool activity in `data`), `actors/roster`,
+  `actors/presence`, `tasks/work`, `tasks/detail`, `memory/actor`,
+  `memory/project`, `memory/commons`, `thinking/narration`, `assets`,
+  `permissions/grants`, `world/health` and `ui/surfaces`. Ids come from
+  source rows; a clock comes only from a real source field (parsed with
+  `DateTime.tryParse`), never from `DateTime.now()` — the observation's
+  own `asOf` is the single sample clock. A section that cannot be filled
+  emits a named `absence`, and every promised section is addressable.
+- Memory uses the harness's own `HarnessMemoryTools.recentSection`
+  section paths, so the `#id yyyy-mm-dd …` lines are the only source of
+  memory ids/clocks. **Privacy decision:** ALL THREE memory sections —
+  actor, project and commons — are folded and attributed; the DEBUG UI
+  renders every one of them, with `actorId` on the actor-scope records and
+  the section scope carried in `data` for project/commons (the harness
+  recent-section projection does not publish a per-beat author, so an
+  author is never guessed). `privacy` stays on each record (`actor`,
+  `project`, `commons`, `volatile`) so a release reader can filter
+  honestly rather than rely on a hidden-view convention.
+- `thinking/narration` carries narration state/detail/since plus the
+  FULL volatile `RealmBotHost.lastDispatchPacket` (actor, threadId,
+  brainRef, sampledPath, tools, rawChars, cleaned, at). `ContextPlan`
+  fields are copied when the packet actually recorded them; otherwise
+  their absence names the fields rather than inventing token counts
+  (character counts stay characters — the gate-A law from §6).
+- **Release-read gate:** `world_observe` is registered OUTSIDE the
+  `assert()` gate in `bootstrap.dart`, so the read surface is available
+  in release; it is read-only and pages through the one
+  `queryObservation` path (`{section?, query?, since?, limit?, cursor?}`
+  → `queryObservation(...).toJson()`). `world_act` stays inside the
+  assert gate and answers `world_act_not_armed` by default: it is armed
+  only by an explicit harness-owned config key (`world_act: true`, or
+  `{armed: true}`), adds NO new write authority, and even when armed
+  refuses `world_act_unbound` because no executor is registered behind
+  it. `dryRun` only echoes verb/id. Both tools are published in the
+  app-intent catalog; the catalog also publishes the previously hidden
+  `realm_chat_channel_members` and the shell chrome entries, and drops
+  three catalog-only ghosts (`agent_product_autonomy`,
+  `agent_meaning_experiment_create`, `agent_meaning_change`).
+- `mergeObservations` remains the ONE join: the harness journal fold
+  (`buildJournalWorldObservation`) keeps its own source id, and this app
+  fold uses `lastanswer-app`; duplicate ids stay attributed by source.
+
 ## Falsifiers
 
 1. A bot asked about beat 3 of a 200-beat thread calls `thread_read` and

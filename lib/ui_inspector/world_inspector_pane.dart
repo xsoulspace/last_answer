@@ -27,6 +27,10 @@ import 'package:xsoulspace_agentic_harness_inspector/src/graph_model.dart'
 // ignore: implementation_imports
 import 'package:xsoulspace_agentic_harness_inspector/src/inspector_theme.dart';
 // ignore: implementation_imports
+import 'package:xsoulspace_agentic_harness_inspector/src/observation_facet_view.dart'
+    show ObservationFacet;
+import 'package:lastanswer/ui_inspector/app_world_observation.dart';
+// ignore: implementation_imports
 import 'package:xsoulspace_agentic_harness_inspector/src/source.dart';
 // ignore: implementation_imports
 import 'package:xsoulspace_agentic_harness_inspector/src/trace.dart';
@@ -208,6 +212,15 @@ class _WorldInspectorPaneState extends State<WorldInspectorPane> {
     GraphLens.constellation,
   );
 
+  /// The exhaustive cross-system read (ADR 0160). Sampled from the live
+  /// services beside the temporal trace; the OBSERVE switch in the canvas
+  /// chooses which of the two projections the human is looking at.
+  WorldObservation? _observation;
+  String? _lastObservationSignature;
+  final ValueNotifier<ObservationFacet> _observationFacet = ValueNotifier(
+    ObservationFacet.channels,
+  );
+
   HarnessSessionRegistry get _registry =>
       widget.registry ?? HarnessSessionRegistry.instance;
 
@@ -311,6 +324,7 @@ class _WorldInspectorPaneState extends State<WorldInspectorPane> {
     _timer?.cancel();
     unawaited(_source?.close());
     _graphLens.dispose();
+    _observationFacet.dispose();
     super.dispose();
   }
 
@@ -361,6 +375,20 @@ class _WorldInspectorPaneState extends State<WorldInspectorPane> {
   /// that is value-equal to the last lands NO setState, so a burst of
   /// journal wakes costs no rebuild when nothing visible changed.
   void _poll() {
+    // The exhaustive read is a SECOND projection of the same world, never
+    // a second retrieval algorithm: AppWorldObservationSource folds the
+    // already-bound services into the shared WorldObservation contract.
+    unawaited(
+      AppWorldObservationSource.sampleLive()
+          .then((observation) {
+            if (!mounted) return;
+            final signature = jsonEncode(observation.toJson());
+            if (signature == _lastObservationSignature) return;
+            _lastObservationSignature = signature;
+            setState(() => _observation = observation);
+          })
+          .catchError((Object _) => null),
+    );
     unawaited(
       _activeSource
           .sample()
@@ -828,6 +856,8 @@ class _WorldInspectorPaneState extends State<WorldInspectorPane> {
                                   graphLens: widget.enableGraphLens
                                       ? _graphLens
                                       : null,
+                                  observation: _observation,
+                                  observationFacets: _observationFacet,
                                   altitude: _altitude,
                                   altitudeOverride: _altitudeOverride,
                                   // The ONE needs source: the rail speaks the

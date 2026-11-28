@@ -14,6 +14,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lastanswer/mcp/app_mcp_tools.dart';
 import 'package:lastanswer/mcp/doc_mcp_tools.dart';
+import 'package:lastanswer/mcp/observation_mcp_tools.dart';
+import 'package:lastanswer/mcp/shell_mcp_tools.dart';
 import 'package:lastanswer/mcp/storage_mcp_tools.dart';
 import 'package:lastanswer/ui_browser/browser_mcp_tools.dart';
 import 'package:lastanswer/ui_chat/realm_chat_mcp_tools.dart';
@@ -49,7 +51,10 @@ void main() {
       agentMcpEntries(),
       docMcpEntries(),
       storageMcpEntries(),
+      shellMcpEntries(),
       worldInspectorMcpEntries(),
+      worldObserveMcpEntries(),
+      worldActMcpEntries(),
     ];
     final registered = <String>{
       for (final family in families)
@@ -90,7 +95,7 @@ void main() {
     expect(_okOf(filtered), isTrue);
     final inspector = ((filtered.data['intents'] ?? const []) as List)
         .cast<Map>();
-    expect(inspector, hasLength(6));
+    expect(inspector, hasLength(8));
     expect(inspector.every((final i) => i['group'] == 'inspector'), isTrue);
   });
 

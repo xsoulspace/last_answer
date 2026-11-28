@@ -6,6 +6,7 @@ import 'package:lastanswer/common_imports.dart';
 import 'package:lastanswer/crash/crash_reports.dart';
 import 'package:lastanswer/mcp/app_mcp_tools.dart';
 import 'package:lastanswer/mcp/doc_mcp_tools.dart';
+import 'package:lastanswer/mcp/observation_mcp_tools.dart';
 import 'package:lastanswer/mcp/shell_mcp_tools.dart';
 import 'package:lastanswer/mcp/storage_mcp_tools.dart';
 import 'package:lastanswer/store/bindings/noop.dart';
@@ -52,6 +53,9 @@ Future<void> bootstrap({
   final binding = MCPToolkitBinding.instance
     ..initialize()
     ..initializeFlutterToolkit();
+  // The READ surface ships in release: a release user/driver may read
+  // their own world. It never mutates anything (ADR 0041 §7).
+  unawaited(binding.addEntries(entries: worldObserveMcpEntries()));
   assert(() {
     // NOTE: ensureSemantics here caused a continuous embedder task
     // churn on macOS (semantics updates every frame). The toolkit
@@ -68,6 +72,8 @@ Future<void> bootstrap({
           ...realmChatMcpEntries(),
           ...shellMcpEntries(),
           ...worldInspectorMcpEntries(),
+          // Writes stay deny-by-default and debug/profile only.
+          ...worldActMcpEntries(),
         },
       ),
     );

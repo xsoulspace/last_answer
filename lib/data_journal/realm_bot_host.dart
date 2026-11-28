@@ -899,6 +899,56 @@ final class _BotLoop {
         ),
       );
     }
+    if (posture.say) {
+      registry.register(
+        ToolDef.encode(
+          name: const ToolName('say'),
+          description:
+              'Post a durable reply to a conversation. '
+              'Arguments: text (string), threadId (optional), '
+              'addressedTo (optional list of actor ids; defaults to the '
+              'room minus you). Returns the written beat number.',
+          execute: (arguments) async {
+            final args = arguments is Map
+                ? Map<String, Object?>.from(arguments)
+                : <String, Object?>{};
+            final text = '${args['text'] ?? ''}';
+            if (text.trim().isEmpty) {
+              return <String, Object?>{'error': 'text_required'};
+            }
+            final target = '${args['threadId'] ?? threadId}';
+            final read = await world.conversation().read(
+              actor: session.authority,
+              threadId: target,
+              limit: 1,
+            );
+            final room = [
+              for (final participant
+                  in (read['participants'] as List? ?? const <Object?>[])
+                      .cast<String>())
+                if (participant != profile.actorId) participant,
+            ];
+            final explicit = args['addressedTo'];
+            final addressed = explicit is List
+                ? explicit.map((id) => '$id').toList()
+                : room;
+            final writtenBeat = await session.say(
+              target,
+              text,
+              addressedTo: addressed.isEmpty
+                  ? <String>[profile.actorId]
+                  : addressed,
+              addressedReply: true,
+            );
+            return <String, Object?>{
+              'ok': true,
+              'threadId': target,
+              'beat': writtenBeat,
+            };
+          },
+        ),
+      );
+    }
     return registry;
   }
 

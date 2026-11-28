@@ -16,6 +16,7 @@ library;
 
 import 'dart:convert';
 
+import 'package:lastanswer/data_journal/bot_tool_activity.dart';
 import 'package:lastanswer/ui_chat/actor_brain.dart';
 import 'package:xsoulspace_agentic_host/xsoulspace_agentic_host.dart'
     show projectDispatchSpan;
@@ -88,6 +89,7 @@ final class BotDispatchLoop {
     required this.registry,
     required this.posture,
     this.onActivity,
+    this.onToolBeat,
     this.resultBudgetChars = 12000,
   });
 
@@ -97,6 +99,10 @@ final class BotDispatchLoop {
 
   /// Narration/telemetry hook. Never receives a partial answer as a beat.
   final void Function(String line)? onActivity;
+
+  /// Optional durable tool-activity sink (owner-gated). Each call produces
+  /// ONE structured activity record; it is never a partial assistant answer.
+  final void Function(BotToolActivity activity)? onToolBeat;
 
   /// The dispatch's projection budget (tiered by [ContextPlan]).
   final int resultBudgetChars;
@@ -173,6 +179,14 @@ final class BotDispatchLoop {
           text: output,
           budget: resultBudgetChars,
           panRoute: 'thread_read(toolResult:$name, offset:0)',
+        );
+        onToolBeat?.call(
+          BotToolActivity(
+            tool: name,
+            arguments: jsonEncode(call.arguments),
+            result: projected.text,
+            panRoute: projected.panRoute,
+          ),
         );
         results.writeln('- $name → ${projected.text}');
         final key = '$name:${jsonEncode(call.arguments)}';

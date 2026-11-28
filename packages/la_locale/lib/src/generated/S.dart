@@ -5594,6 +5594,78 @@ abstract class S {
   /// In en, this message translates to:
   /// **'Local helper'**
   String get agentsLocalHelper;
+
+  /// No description provided for @worldObsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'World observability'**
+  String get worldObsTitle;
+
+  /// No description provided for @worldObsDaemon.
+  ///
+  /// In en, this message translates to:
+  /// **'Daemon'**
+  String get worldObsDaemon;
+
+  /// No description provided for @worldObsExecutor.
+  ///
+  /// In en, this message translates to:
+  /// **'Executor'**
+  String get worldObsExecutor;
+
+  /// No description provided for @worldObsArm.
+  ///
+  /// In en, this message translates to:
+  /// **'Arm'**
+  String get worldObsArm;
+
+  /// No description provided for @worldObsWork.
+  ///
+  /// In en, this message translates to:
+  /// **'Work items'**
+  String get worldObsWork;
+
+  /// No description provided for @worldObsVerdicts.
+  ///
+  /// In en, this message translates to:
+  /// **'Verdicts'**
+  String get worldObsVerdicts;
+
+  /// No description provided for @worldObsNarrations.
+  ///
+  /// In en, this message translates to:
+  /// **'Actor activity'**
+  String get worldObsNarrations;
+
+  /// No description provided for @worldObsTelemetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Loop telemetry'**
+  String get worldObsTelemetry;
+
+  /// No description provided for @worldObsToolActivity.
+  ///
+  /// In en, this message translates to:
+  /// **'Tool activity'**
+  String get worldObsToolActivity;
+
+  /// No description provided for @worldObsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing sampled yet'**
+  String get worldObsEmpty;
+
+  /// No description provided for @worldObsOn.
+  ///
+  /// In en, this message translates to:
+  /// **'live'**
+  String get worldObsOn;
+
+  /// No description provided for @worldObsOff.
+  ///
+  /// In en, this message translates to:
+  /// **'quiet'**
+  String get worldObsOff;
 }
 
 class _SDelegate extends LocalizationsDelegate<S> {

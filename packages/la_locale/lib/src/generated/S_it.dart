@@ -3059,4 +3059,40 @@ class SIt extends S {
 
   @override
   String get agentsLocalHelper => 'Helper locale';
+
+  @override
+  String get worldObsTitle => 'Osservabilità del mondo';
+
+  @override
+  String get worldObsDaemon => 'Daemon';
+
+  @override
+  String get worldObsExecutor => 'Esecutore';
+
+  @override
+  String get worldObsArm => 'Armatura';
+
+  @override
+  String get worldObsWork => 'Elementi di lavoro';
+
+  @override
+  String get worldObsVerdicts => 'Verdetti';
+
+  @override
+  String get worldObsNarrations => 'Attività degli attori';
+
+  @override
+  String get worldObsTelemetry => 'Telemetria del loop';
+
+  @override
+  String get worldObsToolActivity => 'Attività degli strumenti';
+
+  @override
+  String get worldObsEmpty => 'Ancora nessun dato';
+
+  @override
+  String get worldObsOn => 'attivo';
+
+  @override
+  String get worldObsOff => 'inattivo';
 }

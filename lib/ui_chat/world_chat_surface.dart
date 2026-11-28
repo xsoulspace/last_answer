@@ -7,6 +7,7 @@ import 'package:lastanswer/data_agents/acp/acp_live_turn.dart';
 import 'package:lastanswer/data_agents/config/provider_configuration.dart';
 import 'package:lastanswer/data_agents/config/subscription_provider.dart';
 import 'package:lastanswer/data_journal/beat_linkify.dart';
+import 'package:lastanswer/data_journal/bot_tool_activity.dart';
 import 'package:lastanswer/data_journal/palette_lanes.dart';
 import 'package:lastanswer/data_journal/realm_bot_host.dart';
 import 'package:lastanswer/data_journal/realm_chat_media.dart';
@@ -2265,8 +2266,17 @@ class _ConversationPaneState extends State<_ConversationPane> {
                               (id: id, name: displayNameOf(id)),
                           ]
                         : const <({String id, String name})>[];
+                    final isToolBeat =
+                        BotToolActivity.from(
+                          beat['attachments'] as List? ?? const <Object?>[],
+                        ) !=
+                        null;
                     final row = _MessageRow(
-                      key: ValueKey('worldchat.beat.$threadId#${beat['beat']}'),
+                      key: ValueKey(
+                        isToolBeat
+                            ? 'worldchat.tool.$threadId#${beat['beat']}'
+                            : 'worldchat.beat.$threadId#${beat['beat']}',
+                      ),
                       profile: profile,
                       isHuman: author == service.humanActorId,
                       text: beat['text']! as String,
@@ -3682,6 +3692,56 @@ class _MessageRowState extends State<_MessageRow> {
     );
   }
 
+  /// A durable tool-activity beat: compact, monospace, honest about the
+  /// verb and its projected result. Never a partial assistant answer.
+  Widget _toolActivityRow(
+    final BuildContext context,
+    final BotToolActivity activity,
+  ) {
+    final laUi = context.laUi;
+    return Container(
+      key: ValueKey('worldchat.tool.body.${widget.beatSuffix}'),
+      padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
+      decoration: BoxDecoration(
+        border: Border(
+          left: BorderSide(color: context.shellHairline, width: 2),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.bolt_outlined, size: 12, color: context.shellMuted),
+              const SizedBox(width: 6),
+              Text(
+                'tool · ${activity.tool}',
+                style: laUi.compact.copyWith(color: context.shellMuted),
+              ),
+            ],
+          ),
+          if (activity.arguments.isNotEmpty && activity.arguments != '{}')
+            Text(
+              activity.arguments,
+              style: laUi.mono.copyWith(
+                fontSize: 11,
+                color: context.shellMuted,
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          Text(
+            activity.result,
+            style: laUi.mono.copyWith(fontSize: 11),
+            maxLines: 4,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(final BuildContext context) {
     final laUi = context.laUi;
@@ -3712,9 +3772,12 @@ class _MessageRowState extends State<_MessageRow> {
           ),
     ];
     final acpTurn = acpTurnOf(widget.attachments);
+    final toolActivity = BotToolActivity.from(widget.attachments);
     final body = Padding(
       padding: const EdgeInsets.only(left: ShellTokens.messageGutter),
-      child: acpTurn != null && acpTurn.segments.isNotEmpty
+      child: toolActivity != null
+          ? _toolActivityRow(context, toolActivity)
+          : acpTurn != null && acpTurn.segments.isNotEmpty
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [

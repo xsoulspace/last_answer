@@ -44,6 +44,7 @@ import 'package:lastanswer/ui_browser/workspace_browser.dart';
 import 'package:lastanswer/ui_chat/world_chat_surface.dart';
 import 'package:lastanswer/ui_inspector/world_binding_store.dart';
 import 'package:lastanswer/ui_inspector/world_inspector_pane.dart';
+import 'package:lastanswer/ui_inspector/world_observability_surface.dart';
 import 'package:lastanswer/ui_models/models_view.dart';
 import 'package:lastanswer/ui_settings/ui_settings.dart';
 import 'package:lastanswer/ui_shell/actor_info_surface.dart';
@@ -776,50 +777,75 @@ final class _InspectorTabEmbedState extends State<_InspectorTabEmbed> {
   }
 
   @override
-  Widget build(final BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      // The degrade note: one quiet line in the existing vocabulary —
-      // honest absence, never a silent lie (the 1c law).
-      if (_degradedNote case final note?)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-          child: Text(
-            note,
-            key: const ValueKey('world_inspector.degraded'),
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: context.laUi.micro.copyWith(color: context.shellMuted),
+  Widget build(final BuildContext context) {
+    // A pane mounted without the shell's services (isolated tests, a
+    // deep link) has no world truth to show — the deep inspector below
+    // still mounts, and the observability section renders nothing.
+    WorldStateService? state;
+    RealmChatService? conversations;
+    try {
+      state = context.read<WorldStateService>();
+    } on Object {
+      state = null;
+    }
+    try {
+      conversations = context.read<RealmChatService>();
+    } on Object {
+      conversations = null;
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // The usable observability surface: world truth already in the
+        // shell's services. The deep harness inspector below stays mounted
+        // as an explicit opt-in view (it needs a paired session registry).
+        WorldObservabilitySurface(
+          key: const ValueKey('world_inspector.observability'),
+          world: state,
+          chat: conversations,
+        ),
+        // The degrade note: one quiet line in the existing vocabulary —
+        // honest absence, never a silent lie (the 1c law).
+        if (_degradedNote case final note?)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+            child: Text(
+              note,
+              key: const ValueKey('world_inspector.degraded'),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: context.laUi.micro.copyWith(color: context.shellMuted),
+            ),
+          ),
+        Expanded(
+          child: WorldInspectorPane(
+            binding: _binding,
+            // The view is a bounded surface: expanding fills the view, it
+            // does not open a fixed-height strip. Collapsed stays ONE
+            // status rule — the honest landing state (product DESIGN §10
+            // attention dial).
+            expandedHeight: double.infinity,
+            onBindingChanged: (final binding) {
+              // An explicit pick (connect OR disconnect) is the law from
+              // now on: it supersedes any in-flight resolution and
+              // persists — disconnect stores the explicit embedded state.
+              _choice++;
+              setState(() {
+                _binding = binding;
+                _degradedNote = null;
+              });
+              unawaited(
+                binding == null
+                    ? WorldBindingStore.saveEmbedded(docKey: _docKey)
+                    : WorldBindingStore.saveWorld(
+                        docKey: _docKey,
+                        binding: binding,
+                      ),
+              );
+            },
           ),
         ),
-      Expanded(
-        child: WorldInspectorPane(
-          binding: _binding,
-          // The view is a bounded surface: expanding fills the view, it
-          // does not open a fixed-height strip. Collapsed stays ONE
-          // status rule — the honest landing state (product DESIGN §10
-          // attention dial).
-          expandedHeight: double.infinity,
-          onBindingChanged: (final binding) {
-            // An explicit pick (connect OR disconnect) is the law from
-            // now on: it supersedes any in-flight resolution and
-            // persists — disconnect stores the explicit embedded state.
-            _choice++;
-            setState(() {
-              _binding = binding;
-              _degradedNote = null;
-            });
-            unawaited(
-              binding == null
-                  ? WorldBindingStore.saveEmbedded(docKey: _docKey)
-                  : WorldBindingStore.saveWorld(
-                      docKey: _docKey,
-                      binding: binding,
-                    ),
-            );
-          },
-        ),
-      ),
-    ],
-  );
+      ],
+    );
+  }
 }

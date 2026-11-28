@@ -3037,4 +3037,40 @@ class SEn extends S {
 
   @override
   String get agentsLocalHelper => 'Local helper';
+
+  @override
+  String get worldObsTitle => 'World observability';
+
+  @override
+  String get worldObsDaemon => 'Daemon';
+
+  @override
+  String get worldObsExecutor => 'Executor';
+
+  @override
+  String get worldObsArm => 'Arm';
+
+  @override
+  String get worldObsWork => 'Work items';
+
+  @override
+  String get worldObsVerdicts => 'Verdicts';
+
+  @override
+  String get worldObsNarrations => 'Actor activity';
+
+  @override
+  String get worldObsTelemetry => 'Loop telemetry';
+
+  @override
+  String get worldObsToolActivity => 'Tool activity';
+
+  @override
+  String get worldObsEmpty => 'Nothing sampled yet';
+
+  @override
+  String get worldObsOn => 'live';
+
+  @override
+  String get worldObsOff => 'quiet';
 }

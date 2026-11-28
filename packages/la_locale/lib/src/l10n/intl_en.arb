@@ -2407,5 +2407,17 @@
   "agentsLocalHelper": "Local helper",
   "@agentsLocalHelper": {
     "description": "Human words for the agents consent/startup chrome."
-  }
+  },
+  "worldObsTitle": "World observability",
+  "worldObsDaemon": "Daemon",
+  "worldObsExecutor": "Executor",
+  "worldObsArm": "Arm",
+  "worldObsWork": "Work items",
+  "worldObsVerdicts": "Verdicts",
+  "worldObsNarrations": "Actor activity",
+  "worldObsTelemetry": "Loop telemetry",
+  "worldObsToolActivity": "Tool activity",
+  "worldObsEmpty": "Nothing sampled yet",
+  "worldObsOn": "live",
+  "worldObsOff": "quiet"
 }

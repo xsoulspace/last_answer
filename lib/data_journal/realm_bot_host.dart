@@ -26,6 +26,8 @@ import 'package:flutter/foundation.dart' show VoidCallback, visibleForTesting;
 import 'package:headless_core/headless_core.dart';
 import 'package:lastanswer/data_agents/acp/acp_turn_worker.dart';
 import 'package:lastanswer/data_journal/bot_dispatch_loop.dart';
+import 'package:lastanswer/data_journal/bot_tool_activity.dart';
+import 'package:lastanswer/data_journal/realm_ray.dart';
 import 'package:lastanswer/data_journal/realm_world.dart';
 import 'package:lastanswer/ui_chat/actor_brain.dart';
 import 'package:xsoulspace_agentic_harness/xsoulspace_agentic_harness.dart';
@@ -68,6 +70,40 @@ String cleanBotReply(final String text) {
     out =
         out.substring(0, start) +
         (close < 0 ? '' : out.substring(close + '</think>'.length));
+  }
+  // Small casts can fall into a repeated-line loop after a short answer.
+  // Three identical consecutive lines is a degeneration, not a list: keep
+  // the work before the run and the first line of it, nothing after.
+  final lines = out.split('\n').map((line) => line.trim()).toList();
+  for (var i = 2; i < lines.length; i++) {
+    if (lines[i].isNotEmpty &&
+        lines[i] == lines[i - 1] &&
+        lines[i] == lines[i - 2]) {
+      out = lines.take(i - 1).join('\n');
+      break;
+    }
+  }
+  return out.trim();
+}
+
+/// A small model that sees speaker-named history turns sometimes copies
+/// the label into its answer (`EcsaiGuide (you): …`). Strip KNOWN speaker
+/// labels before the durable write and before the echo guard, so the beat
+/// carries only the actor's own words (ADR 0123 attribution stays in the
+/// transcript, not in the reply body).
+String stripSpeakerPrefix(String text, Iterable<String> names) {
+  var out = text.trimLeft();
+  for (final name in names) {
+    if (name.isEmpty) continue;
+    final label = RegExp.escape(name);
+    final match = RegExp(
+      '^(?:$label)(?:\\s*\\(you\\))?\\s*:\\s*',
+      caseSensitive: false,
+    ).firstMatch(out);
+    if (match != null) {
+      out = out.substring(match.end);
+      break;
+    }
   }
   return out.trim();
 }
@@ -862,26 +898,52 @@ final class _BotLoop {
               threadId: target,
               limit: 128,
             );
-            final beats = (read['beats']! as List).cast<Map>();
-            final matches = [
-              for (final entry in beats)
-                if ('${entry['text'] ?? ''}'.toLowerCase().contains(query))
-                  entry,
-            ];
-            final hits = matches.take(limit).toList();
+            final beats = (read['beats']! as List)
+                .cast<Map<dynamic, dynamic>>();
+            final JournalRayResult ray;
+            try {
+              // The ONE ray algorithm, over relation facts materialized
+              // from beats already readable under the bot's authority.
+              ray = journalRay(
+                threadId: target,
+                viewer: profile.actorId,
+                query: query,
+                beats: [
+                  for (final entry in beats) Map<String, Object?>.from(entry),
+                ],
+                limit: limit,
+              );
+            } on Object {
+              // Reduced fidelity is a NAMED condition, never a silent
+              // substitute: the model is told this was a page scan.
+              final matches = [
+                for (final entry in beats)
+                  if ('${entry['text'] ?? ''}'.toLowerCase().contains(query))
+                    entry,
+              ];
+              final hits = matches.take(limit).toList();
+              return <String, Object?>{
+                'threadId': target,
+                'query': query,
+                'mode': 'page-only',
+                'droppedHits': matches.length - hits.length,
+                'hits': [
+                  for (final entry in hits)
+                    <String, Object?>{
+                      'beat': entry['beat'],
+                      'author': entry['author'],
+                      'text': entry['text'],
+                    },
+                ],
+              };
+            }
             return <String, Object?>{
               'threadId': target,
               'query': query,
-              'mode': 'page-only',
-              'droppedHits': matches.length - hits.length,
-              'hits': [
-                for (final entry in hits)
-                  <String, Object?>{
-                    'beat': entry['beat'],
-                    'author': entry['author'],
-                    'text': entry['text'],
-                  },
-              ],
+              'mode': ray.mode,
+              'keywordHitsTotal': ray.keywordHitsTotal,
+              'droppedHits': ray.keywordHitsDropped,
+              'hits': [for (final hit in ray.hits) hit.toJson()],
             };
           },
         ),
@@ -951,6 +1013,33 @@ final class _BotLoop {
     }
     return registry;
   }
+
+  /// One durable tool-activity beat. Best-effort: a refusal here never
+  /// fails the dispatch, and the activity is already narrated regardless.
+  void _writeToolBeat(
+    RealmWorldSession session,
+    String threadId,
+    BotToolActivity activity,
+  ) {
+    if (_stopped) return;
+    unawaited(() async {
+      try {
+        await session.say(
+          threadId,
+          activity.oneLine,
+          attachments: [activity.attachment()],
+        );
+      } on Object {
+        // Observability is not the reply's acceptance gate.
+      }
+    }());
+  }
+
+  bool _isToolBeat(Map entry) =>
+      BotToolActivity.from(
+        entry['attachments'] as List? ?? const <Object?>[],
+      ) !=
+      null;
 
   Future<void> _reply(RealmWorldSession session, Map beat) async {
     final threadId = beat['threadId']! as String;
@@ -1024,6 +1113,9 @@ final class _BotLoop {
     // exchange pauses this bot until a non-bot word arrives.
     var trailingBotBeats = 0;
     for (final entry in window.reversed) {
+      // Tool-activity beats are observability, not bot chatter: they do
+      // not advance the chain guard.
+      if (_isToolBeat(entry)) continue;
       if (!_botActorIds.contains(entry['author'])) break;
       trailingBotBeats++;
     }
@@ -1075,6 +1167,9 @@ final class _BotLoop {
       beats: projected,
       selfActorId: profile.actorId,
       displayName: (id) => _displayNames[id] ?? id,
+      // Small local casts imitate a visible `(you)` label; their own
+      // turns stay assistant turns, just without the quoted label.
+      labelSelf: false,
     );
     final grounding =
         '$replyingTo: $addressedText'
@@ -1154,8 +1249,14 @@ final class _BotLoop {
         resultBudgetChars: plan.resultBudgetChars,
         onActivity: (line) =>
             _setNarration(BotNarrationState.generating, detail: line),
+        onToolBeat: posture.toolBeats
+            ? (activity) => _writeToolBeat(session, threadId, activity)
+            : null,
       ).run(system: system, turns: turns, seedText: buffer.toString());
-      reply = cleanBotReply(generated.text);
+      reply = stripSpeakerPrefix(cleanBotReply(generated.text), [
+        ..._displayNames.values,
+        profile.displayName,
+      ]);
       if (generated.usedTools) {
         _setNarration(
           BotNarrationState.generating,
@@ -1199,7 +1300,14 @@ final class _BotLoop {
     // happened to the reply.
     if (isEchoOfRecent(
       reply: reply,
-      recentBeats: [for (final entry in window) entry['text']! as String],
+      // Exclude the addressed beat: an instruction like "reply with
+      // exactly TOKEN" puts TOKEN in that beat, and comparing against it
+      // would drop the correct answer as an echo. Compare against EARLIER
+      // history only (and never tool-activity rows).
+      recentBeats: [
+        for (final entry in historyBeats)
+          if (!_isToolBeat(entry)) entry['text']! as String,
+      ],
     )) {
       _setStatus('listening');
       _setNarration(BotNarrationState.droppedEcho, detail: 'echo dropped');

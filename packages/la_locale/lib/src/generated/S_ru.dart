@@ -3058,4 +3058,40 @@ class SRu extends S {
 
   @override
   String get agentsLocalHelper => 'Локальный помощник';
+
+  @override
+  String get worldObsTitle => 'Наблюдение за миром';
+
+  @override
+  String get worldObsDaemon => 'Демон';
+
+  @override
+  String get worldObsExecutor => 'Исполнитель';
+
+  @override
+  String get worldObsArm => 'Подготовка';
+
+  @override
+  String get worldObsWork => 'Рабочие элементы';
+
+  @override
+  String get worldObsVerdicts => 'Вердикты';
+
+  @override
+  String get worldObsNarrations => 'Активность акторов';
+
+  @override
+  String get worldObsTelemetry => 'Телеметрия цикла';
+
+  @override
+  String get worldObsToolActivity => 'Активность инструментов';
+
+  @override
+  String get worldObsEmpty => 'Пока нет данных';
+
+  @override
+  String get worldObsOn => 'активно';
+
+  @override
+  String get worldObsOff => 'неактивно';
 }

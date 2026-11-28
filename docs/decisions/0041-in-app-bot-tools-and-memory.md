@@ -85,6 +85,28 @@ instead of pretending a full ray ran.
 - Product gate from `0003-agents-live-in-docs.md` is honoured: memory is
   off until the owner arms it through the harness config.
 
+### 5. Observability closed (2026-11-28 follow-up)
+
+- `realm_bot_tools.toolBeats` now writes one durable, typed
+  `bot-tool-activity` attachment per tool call. The conversation renders
+  it as a compact monospace row (key `worldchat.tool.<thread>#<beat>`);
+  tool-activity beats are excluded from the bot-chain and echo guards, so
+  observability never changes turn-taking. Narration remains the live
+  preview and the final answer remains one durable beat.
+- `thread_search` now calls the ONE harness `raycastBeatsDetailed`
+  algorithm over a `BeatRelations` adapter materialized from the already
+  authority-filtered page (`lib/data_journal/realm_ray.dart`). There is no
+  second retrieval algorithm. Keyword hits enter first; focused-thread
+  beats follow; `keywordHitsDropped` is reported. A named `page-only`
+  fallback remains only for an algorithm refusal.
+- The shell's `inspector` tab now opens with a usable GLOBAL
+  `WorldObservabilitySurface` (daemon/executor/arm, narrations, loop
+  telemetry, work/verdicts, tool-activity feed) reading the services the
+  shell already provides. The deep harness inspector stays mounted
+  beneath it as an explicit opt-in view; it was empty in normal use
+  because it needs a paired session registry. The surface is
+  complementary to the room-scoped work strip, not a duplicate.
+
 ## Falsifiers
 
 1. A bot asked about beat 3 of a 200-beat thread calls `thread_read` and

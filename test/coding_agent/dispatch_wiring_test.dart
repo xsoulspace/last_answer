@@ -5,6 +5,9 @@
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lastanswer/data_journal/bot_dispatch_loop.dart';
+import 'package:lastanswer/data_journal/bot_tool_activity.dart';
+import 'package:lastanswer/data_journal/realm_bot_host.dart';
+import 'package:lastanswer/data_journal/realm_ray.dart';
 import 'package:lastanswer/ui_chat/actor_brain.dart';
 import 'package:xsoulspace_agentic_host/xsoulspace_agentic_host.dart';
 import 'package:xsoulspace_inference_core/xsoulspace_inference_core.dart';
@@ -114,13 +117,49 @@ void main() {
     });
 
     test('plain prose is never demoted into a tool call', () {
-      expect(declaredActions('a perfectly ordinary reply', registry()), isEmpty);
+      expect(
+        declaredActions('a perfectly ordinary reply', registry()),
+        isEmpty,
+      );
     });
 
     test('malformed envelopes bounce as a named invalid action', () {
       final calls = declaredActions('{"name":', registry());
       expect(calls.single.name.value, '__invalid_action');
     });
+  });
+
+  test('thread_search uses the ONE harness ray over readable beats', () {
+    final beats = <Map<String, Object?>>[
+      {'beat': 1, 'author': 'a', 'text': 'about durable journal facts'},
+      {'beat': 2, 'author': 'b', 'text': 'unrelated chatter'},
+      {
+        'beat': 3,
+        'author': 'a',
+        'text': 'the durable answer',
+        'addressedTo': ['guide'],
+      },
+    ];
+    final ray = journalRay(
+      threadId: 'room-1',
+      viewer: 'guide',
+      query: 'durable',
+      beats: beats,
+    );
+    expect(ray.mode, 'ray');
+    // Keyword hits enter FIRST; the focused thread's other beats follow.
+    expect(ray.hits.map((hit) => hit.beat).take(2), containsAll(<int>[1, 3]));
+    expect(ray.hits.first.id, 'room-1#1');
+    expect(ray.hits.length, 3); // beat 2 arrives via the focused thread
+    final capped = journalRay(
+      threadId: 'room-1',
+      viewer: 'guide',
+      query: 'durable',
+      beats: beats,
+      limit: 1,
+    );
+    expect(capped.hits.length, 1);
+    expect(capped.keywordHitsDropped, 1);
   });
 
   test('bot loop executes calls on an append-only prompt', () async {
@@ -138,14 +177,18 @@ void main() {
           execute: (args) async => 'beat 3: the answer',
         ),
       );
-    final result = await BotDispatchLoop(
-      brain: brain,
-      registry: registry,
-      posture: const BotToolPosture(),
-    ).run(system: 'head', turns: const [
-      BrainTurn(fromMe: false, content: 'oldest'),
-      BrainTurn(fromMe: false, content: 'question'),
-    ]);
+    final result =
+        await BotDispatchLoop(
+          brain: brain,
+          registry: registry,
+          posture: const BotToolPosture(),
+        ).run(
+          system: 'head',
+          turns: const [
+            BrainTurn(fromMe: false, content: 'oldest'),
+            BrainTurn(fromMe: false, content: 'question'),
+          ],
+        );
 
     expect(result.usedTools, isTrue);
     expect(result.toolCalls, ['thread_read']);
@@ -156,6 +199,61 @@ void main() {
     expect(seenSystems.first, seenSystems.last);
     expect(seenTurns.last.length, greaterThan(seenTurns.first.length));
     expect(seenTurns.last.sublist(0, seenTurns.first.length), seenTurns.first);
+  });
+
+  test('a repeated-line degeneration is collapsed at the write door', () {
+    final cleaned = cleanBotReply(
+      'ECHO-FIX-OK\n'
+      'EcsaiGuide, the model.\n'
+      'EcsaiGuide, the model.\n'
+      'EcsaiGuide, the model.\n'
+      'EcsaiGuide, the model.',
+    );
+    expect(cleaned, 'ECHO-FIX-OK\nEcsaiGuide, the model.');
+    expect(cleanBotReply('one\ntwo\nthree'), 'one\ntwo\nthree');
+  });
+
+  test('a copied speaker label is stripped before the durable write', () {
+    expect(
+      stripSpeakerPrefix('EcsaiGuide (you): the durable journal keeps beats', [
+        'EcsaiGuide',
+      ]),
+      'the durable journal keeps beats',
+    );
+    expect(
+      stripSpeakerPrefix('arenukvern: hello there', [
+        'EcsaiGuide',
+        'arenukvern',
+      ]),
+      'hello there',
+    );
+    expect(
+      stripSpeakerPrefix('Note: this is a real answer', ['EcsaiGuide']),
+      'Note: this is a real answer',
+    );
+  });
+
+  test('tool activity round-trips as a typed attachment', () {
+    final activity = BotToolActivity(
+      tool: 'thread_read',
+      arguments: '{"beat":3}',
+      result: 'beat 3: the answer',
+      panRoute: 'thread_read(beat:3)',
+    );
+    final parsed = BotToolActivity.from([
+      <String, Object?>{'kind': 'media', 'version': 1},
+      activity.attachment(),
+    ]);
+    expect(parsed, isNotNull);
+    expect(parsed!.tool, 'thread_read');
+    expect(parsed.result, 'beat 3: the answer');
+    expect(parsed.panRoute, 'thread_read(beat:3)');
+    expect(
+      BotToolActivity.from([
+        <String, Object?>{'kind': 'media', 'version': 1},
+      ]),
+      isNull,
+    );
   });
 
   test('posture is deny-by-default', () {

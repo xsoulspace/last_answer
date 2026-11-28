@@ -1815,5 +1815,17 @@
   "agentsLocalHelper": "Локальный помощник",
   "@agentsLocalHelper": {
     "description": "Human words for the agents consent/startup chrome."
-  }
+  },
+  "worldObsTitle": "Наблюдение за миром",
+  "worldObsDaemon": "Демон",
+  "worldObsExecutor": "Исполнитель",
+  "worldObsArm": "Подготовка",
+  "worldObsWork": "Рабочие элементы",
+  "worldObsVerdicts": "Вердикты",
+  "worldObsNarrations": "Активность акторов",
+  "worldObsTelemetry": "Телеметрия цикла",
+  "worldObsToolActivity": "Активность инструментов",
+  "worldObsEmpty": "Пока нет данных",
+  "worldObsOn": "активно",
+  "worldObsOff": "неактивно"
 }

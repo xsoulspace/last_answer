@@ -120,6 +120,31 @@ instead of pretending a full ray ran.
   cleanup stages, echo decision) rides the inspector trace, never a
   durable beat.
 
+### 6. World graph inspector and data honesty (2026-11-28 follow-up)
+
+- The embedded `inspector` tab now mounts the harness `GraphLensView` by
+  default (four points of view over ONE derived graph: constellation,
+  profiler, causal, context). The fullscreen `/home/inspector` route keeps
+  the 3D scene. There is still only ONE graph renderer — it lives in the
+  harness inspector package (ADR 0159); this app only wires it.
+- Gate A removed the last dishonest clock: `AppWorldTraceSource` never
+  stamps `DateTime.now()` on a world record. A real event clock is used
+  verbatim; one missing clock switches the WHOLE trace to a deterministic
+  ordinal `tick+N` axis declared through `InspectorTrace.clockMode`. Rows
+  that share a sample tick are never presented as simultaneous events.
+- Causal keys come from world records only (`replyTo`, `threadId`, task and
+  session ids). A null id produces no edge. Needs carry the real actor
+  resolved from the named task/permission, or stay unattributed — never a
+  verdict id masquerading as an actor. The `fail:`/`perm:` prefixes were
+  removed from the loud line; raw field names live behind **Details**.
+- Telemetry is structured (`telemetryByActor` with rounds, calls and token
+  counts) and prints units ("cache 40 of 100 tokens (40%)"). The last
+  dispatch packet hydrates one honest context frame: character counts stay
+  characters, and missing candidate/token data is named in `absences`.
+- The command palette can no longer promise actions it cannot run: needs
+  and commands read the same world-derived records instead of an empty
+  paired-session registry.
+
 ## Falsifiers
 
 1. A bot asked about beat 3 of a 200-beat thread calls `thread_read` and

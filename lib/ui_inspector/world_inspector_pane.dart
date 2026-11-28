@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:lastanswer/common_imports.dart';
 // The guarded external-worlds attach: VM reads real manifests (dart:io);
@@ -20,6 +21,9 @@ import 'package:xsoulspace_agentic_harness_inspector/src/answer_rail.dart';
 import 'package:xsoulspace_agentic_harness_inspector/src/app.dart';
 // ignore: implementation_imports
 import 'package:xsoulspace_agentic_harness_inspector/src/command_palette.dart';
+// ignore: implementation_imports
+import 'package:xsoulspace_agentic_harness_inspector/src/graph_model.dart'
+    show GraphLens;
 // ignore: implementation_imports
 import 'package:xsoulspace_agentic_harness_inspector/src/inspector_theme.dart';
 // ignore: implementation_imports
@@ -69,6 +73,7 @@ class WorldInspectorPane extends StatefulWidget {
     this.onBindingChanged,
     this.embeddedSource,
     this.needsBuilder,
+    this.enableGraphLens = false,
   });
 
   /// The registry to observe; null → the shared instance (the one index
@@ -118,6 +123,11 @@ class WorldInspectorPane extends StatefulWidget {
   /// failed verdicts, waiting-on-you) folded into the SAME Answer Rail and
   /// status rule as harness session needs. Null = harness-only needs.
   final List<WorldInspectorNeed> Function()? needsBuilder;
+
+  /// Mount the harness four-lens graph workbench instead of the 3D scene.
+  /// The embedded tab turns this on (2D-by-default, readable at pane width);
+  /// the fullscreen route leaves it off and keeps the 3D scene.
+  final bool enableGraphLens;
 
   /// The latest projection, refreshed every build — the headless read for
   /// the `world_inspector_state` debug verb (equal readers, ADR 0009 D3).
@@ -190,6 +200,12 @@ class _WorldInspectorPaneState extends State<WorldInspectorPane> {
   );
   final ValueNotifier<SceneTier?> _altitudeOverride = ValueNotifier<SceneTier?>(
     null,
+  );
+
+  /// The graph lens is HOST-OWNED view state (DESIGN §206): switching lens
+  /// or zooming never mutates shared project meaning.
+  final ValueNotifier<GraphLens> _graphLens = ValueNotifier(
+    GraphLens.constellation,
   );
 
   HarnessSessionRegistry get _registry =>
@@ -294,6 +310,7 @@ class _WorldInspectorPaneState extends State<WorldInspectorPane> {
     _worldState?.removeListener(_onWorldChanged);
     _timer?.cancel();
     unawaited(_source?.close());
+    _graphLens.dispose();
     super.dispose();
   }
 
@@ -759,10 +776,13 @@ class _WorldInspectorPaneState extends State<WorldInspectorPane> {
                 // right-only Positioned child sees unbounded constraints
                 // — LayoutBuilder must sit HERE, at the canvas, measured
                 // 2026-10-05).
-                final paletteWidth = (canvas.maxWidth - 264 - 24).clamp(
-                  240.0,
-                  340.0,
-                );
+                // A narrow pane cannot host a 240px floating palette
+                // beside a 264px rail: it becomes a bounded sheet at the
+                // top instead of covering the rail or overflowing.
+                final narrowCanvas = canvas.maxWidth < 520;
+                final paletteWidth = narrowCanvas
+                    ? math.max(200.0, canvas.maxWidth - 16)
+                    : (canvas.maxWidth - 264 - 24).clamp(240.0, 340.0);
                 return Stack(
                   textDirection: TextDirection.ltr,
                   children: [
@@ -802,6 +822,12 @@ class _WorldInspectorPaneState extends State<WorldInspectorPane> {
                                       : InspectorTheme.day,
                                   worldAsCanvas: true,
                                   selected: _selection,
+                                  // The embedded tab is the 2D graph
+                                  // workbench by default; the fullscreen
+                                  // route keeps the 3D scene (one viewer).
+                                  graphLens: widget.enableGraphLens
+                                      ? _graphLens
+                                      : null,
                                   altitude: _altitude,
                                   altitudeOverride: _altitudeOverride,
                                   // The ONE needs source: the rail speaks the
@@ -860,7 +886,7 @@ class _WorldInspectorPaneState extends State<WorldInspectorPane> {
                     if (_paletteOpen)
                       Positioned(
                         right: 8,
-                        top: 88,
+                        top: narrowCanvas ? 8 : 88,
                         child: Builder(
                           builder: (final context) {
                             final night = context.laUi.isDark;
@@ -1047,8 +1073,6 @@ final class WorldInspectorProjection {
 // the reference implementation; these are its same constants locally).
 
 TextStyle _label(final LaUiTheme laUi) => laUi.micro.copyWith(
-  fontSize: 9.5,
-  letterSpacing: 1.2,
   color: laUi.inkMuted,
   fontFeatures: const [FontFeature.tabularFigures()],
 );

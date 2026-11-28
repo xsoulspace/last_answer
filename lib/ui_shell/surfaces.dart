@@ -790,29 +790,48 @@ final class _InspectorTabEmbedState extends State<_InspectorTabEmbed> {
             // readable at a glance in a narrow pane and free of the
             // asset-heavy 3D scene. The fullscreen route keeps the scene.
             showScene: false,
+            enableGraphLens: true,
             expandedHeight: double.infinity,
             embeddedSource: world == null || chat == null
                 ? null
                 : AppWorldTraceSource(world: world, chat: chat),
             needsBuilder: world == null
                 ? null
-                : () => [
-                    for (final permission in world.permissions)
-                      WorldInspectorNeed(
-                        severity: 'permission',
-                        title:
-                            'perm: ${permission.title} · '
-                            '${permission.sessionId}',
-                        actorId: permission.actorId ?? permission.sessionId,
-                      ),
-                    for (final verdict in world.verdicts)
-                      if (verdict.state == 'failed')
+                : () {
+                    String? verdictActor(final String id) {
+                      for (final task in world.tasks) {
+                        if (task.taskId != id) continue;
+                        return task.actorId ??
+                            (task.addressees.isEmpty
+                                ? null
+                                : task.addressees.first);
+                      }
+                      for (final permission in world.permissions) {
+                        if (permission.sessionId == id) {
+                          return permission.actorId;
+                        }
+                      }
+                      return null;
+                    }
+
+                    return [
+                      for (final permission in world.permissions)
                         WorldInspectorNeed(
-                          severity: 'failed',
-                          title: 'fail: ${verdict.line} · ${verdict.id}',
-                          actorId: verdict.id,
+                          severity: 'permission',
+                          // Product language: the title IS the ask. The id
+                          // belongs in Details, not in the loud line.
+                          title: permission.title,
+                          actorId: permission.actorId,
                         ),
-                  ]..sort((a, b) => a.rank.compareTo(b.rank)),
+                      for (final verdict in world.verdicts)
+                        if (verdict.state == 'failed')
+                          WorldInspectorNeed(
+                            severity: 'failed',
+                            title: verdict.line,
+                            actorId: verdictActor(verdict.id),
+                          ),
+                    ]..sort((a, b) => a.rank.compareTo(b.rank));
+                  },
             onBindingChanged: (final binding) {
               _choice++;
               setState(() {

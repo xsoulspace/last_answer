@@ -103,7 +103,11 @@ void main() {
     }
     expect(snapshot, contains('view.tab.conversations'));
     expect(snapshot, contains('view.strip.add.0'));
-    expect(snapshot, contains('edge.world'));
+    // A resting world says nothing: _WorldSegment is hidden until a live
+    // daemon, an arm transition, unsupported agents or queued work exists
+    // (status_edge.dart). The hermetic fixture has none of those.
+    expect(snapshot, isNot(contains('edge.world')));
+    expect(snapshot, contains('edge.backend'));
     handle.dispose();
   });
 }

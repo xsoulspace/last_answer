@@ -1,7 +1,9 @@
 
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:headless_core/headless_core.dart';
 import 'package:lastanswer/common_imports.dart';
+import 'package:lastanswer/data_journal/realm_chat_service.dart';
 import 'package:lastanswer/data_journal/realm_world.dart';
 import 'package:lastanswer/data_journal/world_state_service.dart';
 import 'package:lastanswer/ui_shell/app_shell.dart';
@@ -22,6 +24,22 @@ Future<void> _pumpShell(
 }) async {
   final world = worldState ?? hermeticWorldState();
   await world.refresh();
+  // Drain the realm start on the REAL clock before the fake clock takes
+  // over: ensureReady() uses a 12s timeout timer that otherwise stays
+  // pending at teardown (the shell test lane's paid-for law).
+  late RealmChatService service;
+  await tester.runAsync(() async {
+    final temp = await Directory.systemTemp.createTemp('la_palette_ws_');
+    addTearDown(() => temp.delete(recursive: true));
+    final realm = await RealmWorld.open(rootOverride: temp.path);
+    service = RealmChatService(
+      debugWorldOverride: realm,
+      debugRosterOverride: ActorRoster(replicaId: 'palette-tester'),
+      debugStartBotDispatcher: false,
+    );
+    addTearDown(service.dispose);
+    await service.ensureReady();
+  });
   await tester.pumpWidget(
     GlobalStatesProvider(
       builder: (final _) => MaterialApp(
@@ -33,7 +51,11 @@ Future<void> _pumpShell(
         localizationsDelegates: S.localizationsDelegates,
         supportedLocales: S.supportedLocales,
         home: Scaffold(
-          body: AppShell(worldState: world, child: const CenterTabsArea()),
+          body: AppShell(
+            service: service,
+            worldState: world,
+            child: const CenterTabsArea(),
+          ),
         ),
       ),
     ),
@@ -216,8 +238,10 @@ void main() {
       // …the search trigger…
       expect(snapshot, contains('rail.search'));
       // …and the status edge, segment by segment.
+      // The world segment is intentionally quiet while the hermetic world
+      // is resting (status_edge.dart); asserting its absence is the contract.
+      expect(snapshot, isNot(contains('edge.world')));
       for (final key in const [
-        'edge.world',
         'edge.backend',
         'edge.mesh',
         'edge.attention',

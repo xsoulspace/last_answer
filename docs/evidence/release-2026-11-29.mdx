@@ -1,0 +1,91 @@
+---
+status: draft
+evidence_type: ledger
+date: 2026-11-30
+scope: scoped everyday-usage release candidate for last_answer — local-first document/workspace, attributed history, backup/restore, ACP-client agent with visible consent
+claim_tested: a scoped release candidate can be named honestly while the full suite is red and several named capabilities remain non-claims
+proof_level: static analysis clean of errors; full test suite NOT green; focused durability/parity/dependency checks passed; no fresh GUI, two-device, or real-AFM run
+commands_or_sources:
+  - "fvm flutter analyze --no-pub (2026-11-30): 0 errors, 29 warnings, 387 info"
+  - "fvm flutter test --no-pub (2026-11-30, full suite): 36 failures; failing set dominated by 20 app_shell_test + 7 shell_resize_test cases whose RealmChatService.ensureReady() 12s timer is re-armed under the fake clock"
+  - "targeted re-runs after fixes (2026-11-30): settings_screen_test 3/3, rail_sem_probe_test 1/1, command_palette_test 6/6 PASS"
+  - "fvm dart tool/check_l10n_parity.dart (2026-11-30): OK (EN 927 keys; IT 944, RU 947; 0 EN keys missing)"
+  - "fvm dart tool/check_sibling_deps.dart (2026-11-30): 8/8 sibling roots present with HEADs recorded"
+  - "fvm flutter test --no-pub test/storage/storage_backends_replication_test.dart (2026-11-30): 7/7 PASS"
+  - "static audits (2026-11-29/30): docs/evidence/release-2026-11-29-scope.md; /tmp/phase5_durability.md; /tmp/phase6_sovereignty.md; /tmp/phase7_build.md (agent reports, not runtime proof)"
+  - "docs/evidence/current-status.mdx: two-device verdict round-trip and real AFM session remain non-claims"
+  - "PRODUCT.md, docs/NORTH_STAR.mdx: maturity varies by capability; intent is not completion"
+result: the everyday local-first document/workspace path has enough recorded evidence to name an honest scoped candidate; release readiness is NOT established because the full suite is red and named high-risk capabilities are unproven
+limitations: full suite not green (36 failures, 27 of them one shared fake-clock timer issue); git-offline/note-asset writes are not atomic; no real old-fixture migration test; agent writes are visible after the fact but not per-action vetoable; 95 of 102 path refs are sibling ../ repos with no commit pinning; macOS App Sandbox disabled; local qwen3.5 0.8B cannot serve the structured task protocol; no fresh GUI, two-device, or AFM proof
+non_claims:
+  - a green full test suite and C0-C6 consumer acceptance gates
+  - cross-device mesh/console completion and a two-device verdict round-trip on real apps
+  - reliability of on-device local models for structured agent tasks
+  - a real AFM session
+  - operator-console path (R9) and external ACP client operating Last Answer
+  - per-action pre-approval/veto of every agent write (visibility is after-the-fact)
+  - atomic git-offline/note-asset writes and no-data-loss on real aged data
+  - a standalone clean-checkout build, a sandboxed macOS run, MAS distribution
+  - commercial use (PolyForm Noncommercial 1.0.0)
+next_disposition: fix the shared ensureReady fake-clock timer issue, then rerun analyze and the full suite; promote from draft to current only on green. Keep durability, sovereignty, mesh, local-model, AFM and operator-console rows as non-claims until their own gates pass
+current_status_pointer: docs/evidence/current-status.mdx
+---
+
+# Release readiness — scoped everyday-usage candidate
+
+Version is **unchanged (`3.22.0+51`)**: no version bump or publish is claimed
+while the full suite is red. This ledger is a `draft` candidate, not a release
+announcement. Promote it only when the checks in `next_disposition` pass.
+
+## Release scope (in / out)
+
+**IN:** the everyday local-first loop — creating and editing documents and
+workspaces, attributable history across interruption, file/clipboard backup
+and restore, folder/workspace grouping, and launching ACP-client agents under
+visible, deny-by-default consent. **OUT:** cross-device mesh/console
+completion and real-device verdict round-trips, on-device local-model
+reliability (Qwen3.5-0.8B measured `text_unanswered` /
+`declared_tool_output_invalid`), a real AFM session, operator-console R9,
+external ACP ingress, clean-checkout and sandboxed-run claims.
+
+## What was actually done in this pass (phases 1–8)
+
+1. **Scope freeze** — `docs/evidence/release-2026-11-29-scope.md`.
+2. **Gates** — `just gen` + `just gen-l10n`: no unwanted codegen diff;
+   `just fix` made 50 lint fixes, but auto-fixes were unsafe (generated
+   `S.dart` imports, a `num`/`double` widening, and removal of
+   `privacy: 'project'` from observation records). All auto-fix-only
+   files were reverted to HEAD; no lint-only churn is shipped. Final
+   analyze 0 errors / 29 warnings / 387 info. Full suite: 36 failures.
+3. **Test triage** — 10 deterministic failures fixed: three settings tests
+   (stale `package: 'core'` asset default from ADR 0035 — call sites now
+   pass `package: null`), one shell semantics test and six command-palette
+   tests (stale `edge.world` expectation and fake-clock timer drain).
+   Remaining 36: 20 `app_shell_test`, 7 `shell_resize_test`, 4 agent-doc,
+   and five singletons; the dominant class is the `ensureReady()` 12 s
+   timer re-armed under `FakeAsync` — a separate test-lane refactor.
+4. **l10n parity** — RU `modelsConfigRootSave` added (`Сохранить`), generated
+   with `just gen-l10n`, `untranslated.txt` now `{}`; SDK-only CI checker
+   `tool/check_l10n_parity.dart` added to `shell_gate.workflow.yml`.
+5. **Durability** — `storage_backends_replication_test.dart` 7/7. Static
+   audit named three gaps: non-atomic git-offline/note-asset writes, no
+   real old-fixture migration test, JSON payload excludes assets/settings.
+6. **Sovereignty** — static audit: deny-by-default parser, project grants,
+   channel revoke and permission inbox are proven in code/tests; gaps are
+   after-the-fact write visibility, legacy grants not revocable, and
+   unwired stance policy.
+7. **Build** — `tool/check_sibling_deps.dart` records 8/8 sibling roots with
+   HEADs. Blockers remain: 95 unpinned sibling path refs, no sibling checkout
+   in CI, missing `lib/main_prod.dart`, missing `.fvmrc`, sandbox disabled.
+8. **Docs** — this ledger + scope record; no version bump, no publish.
+
+## Final claim
+
+Last Answer `3.22.0+51` is a **draft scoped candidate** for local-first
+documents, attributed work, backup/restore and consent-visible ACP-client
+agents — with 36 failing tests, and mesh, local-model reliability, real AFM,
+atomic durability and operator-console paths explicitly out of scope.
+
+## Non-claims
+
+See front-matter. No self-declared acceptance, no push, no release.

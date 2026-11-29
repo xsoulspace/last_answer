@@ -34,6 +34,8 @@ jobs:
           cache: true
       - name: Analyze
         run: flutter analyze
+      - name: L10n key parity
+        run: dart tool/check_l10n_parity.dart
       - name: Widget gates
         run: flutter test test/shell test/coding_agent test/settings
       - name: Shell harness gate (real binary, keyboard-first)

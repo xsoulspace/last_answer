@@ -1440,6 +1440,10 @@
   "@modelsConfigRootHint": {
     "description": "Local models v3.2 2026-11-18 (ru)."
   },
+  "modelsConfigRootSave": "Сохранить",
+  "@modelsConfigRootSave": {
+    "description": "Local models v3.2 2026-11-18 (ru)."
+  },
   "@modelsLocalDetailsLastError": {
     "description": "Local models v3 2026-11-18 (ru)."
   },

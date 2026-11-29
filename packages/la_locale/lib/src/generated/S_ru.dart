@@ -2688,7 +2688,7 @@ class SRu extends S {
       'Откуда читается .xsoulspace/config.json. Пусто = корень realm демона, иначе глобальный ~/.xsoulspace. Last Answer не должен зависеть от development-Checkout.';
 
   @override
-  String get modelsConfigRootSave => 'Save';
+  String get modelsConfigRootSave => 'Сохранить';
 
   @override
   String get modelsBuiltinsNoLifecycle => 'всегда активна';

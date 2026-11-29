@@ -69,6 +69,9 @@ class CharactersLimitSetting extends HookWidget {
                         ? Assets.icons.instagramLogoColorful
                         : Assets.icons.instagramLogoBlack)
                     .image(
+                      // ADR 0035: these icons live in the app package; the
+                      // generated helper still defaults to package 'core'.
+                      package: null,
                       colorBlendMode: BlendMode.srcIn,
                       width: 18,
                       height: 18,
@@ -110,14 +113,14 @@ class CharactersLimitSetting extends HookWidget {
               dark
                   ? Assets.icons.discordLogoWhite
                   : Assets.icons.discordLogoBlack,
-          }.svg(width: 16, height: 16),
+          }.svg(width: 16, height: 16, package: null),
         ),
         CharactersLimitButton(
           onTap: controller.onSetVkLimit,
           child: switch (controller.isVkLimit) {
             true => Assets.icons.vkLogoBlue,
             false => dark ? Assets.icons.vkLogoWhite : Assets.icons.vkLogoBlack,
-          }.svg(width: 18, height: 18),
+          }.svg(width: 18, height: 18, package: null),
         ),
         otherButton,
       ],
@@ -211,7 +214,7 @@ class ImageGenIcon extends StatelessWidget {
     width: dimension,
     height: dimension,
     decoration: BoxDecoration(
-      image: DecorationImage(image: genImage.provider()),
+      image: DecorationImage(image: genImage.provider(package: null)),
       color: color,
     ),
   );

@@ -81,6 +81,8 @@
   .actions{flex:none;display:flex;flex-wrap:wrap;gap:5px;padding:9px 11px;border-top:1px solid var(--rule)}
   .actions button{height:28px;padding:0 8px;border:1px solid var(--rule);border-radius:5px;background:transparent;color:var(--muted);font:11px var(--mono)}
   .actions button:hover:not(:disabled){background:var(--raised);color:var(--ink)} .actions button:disabled{color:var(--quiet)}
+  .actions .note{flex-basis:100%;font:12px/17px var(--mono);color:var(--quiet);margin-top:2px}
+  .actions .note span{color:var(--muted)}
 
   /* generic view content */
   .vhead{display:flex;align-items:center;gap:8px;padding:9px 11px;border-bottom:1px solid var(--rule);font:10px var(--mono);color:var(--quiet);text-transform:uppercase;letter-spacing:.1em}
@@ -176,22 +178,64 @@
   .explain[hidden]{display:none} .explain b{display:block;color:var(--ink);font-weight:400;font-size:11px;margin-bottom:3px}
   .explain i{font-style:normal;color:var(--mint)}
 
+  /* pipeline, explanations, primer, state glyphs */
+  .pipeline{display:flex;gap:6px;padding:16px 12px 10px;align-items:stretch;overflow:auto}
+  .pstage{flex:1 0 132px;max-width:230px;min-width:0;border:1px solid var(--rule);border-radius:8px;background:var(--panel);padding:13px 11px;cursor:pointer}
+  .pstage:hover{background:var(--raised);border-color:#2f6c5c}
+  .pstage .n{font:27px/1 var(--mono);color:var(--ink)}
+  .pstage .l{margin-top:9px;font:12px var(--mono);color:var(--mint)}
+  .pstage .d{margin-top:6px;font-size:12px;line-height:17px;color:var(--quiet)}
+  .parrow{align-self:center;color:var(--quiet);font:12px var(--mono);flex:none}
+  .plegend{padding:2px 12px 18px;font:12px/19px var(--mono);color:var(--muted);max-width:80ch}
+  .plegend b{color:var(--ink);font-weight:400}
+  .facetgrid{display:flex;flex-wrap:wrap;gap:8px;padding:0 12px 16px}
+  .fcard{flex:1 1 130px;border:1px solid var(--rule);border-radius:7px;padding:9px 10px;background:var(--panel);cursor:pointer}
+  .fcard:hover{background:var(--raised);border-color:#2f6c5c}
+  .fcard b{display:block;font:12px var(--mono);font-weight:400;color:var(--ink)}
+  .fcard span{font:12px var(--mono);color:var(--quiet)}
+  .helpbtn{margin-left:auto;width:20px;height:20px;border:1px solid var(--rule);border-radius:50%;background:transparent;color:var(--quiet);font:12px var(--mono);flex:none}
+  .helpbtn:hover{color:var(--mint);border-color:#2f6c5c}
+  .helpcard{padding:9px 11px;border-bottom:1px solid var(--rule);background:var(--raised);font:12px/18px var(--mono);color:var(--muted)}
+  .helpcard[hidden]{display:none} .helpcard b{color:var(--ink);font-weight:400}
+  .st{display:inline-block;width:7px;height:7px;border-radius:50%;background:#75879b;flex:none;margin-right:6px}
+  .st.here{background:var(--mint)} .st.waiting{background:transparent;border:1px solid var(--amber)}
+  .st.done{background:var(--mint);border-radius:2px;position:relative}
+  .st.done::after{content:"";position:absolute;left:2px;top:0;width:3px;height:5px;border:solid var(--bg);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}
+  .st.away{background:#46596b}
+  .primer{position:fixed;inset:0;z-index:35;background:rgba(7,10,14,.95);display:grid;place-items:center;padding:18px}
+  .primer[hidden]{display:none}
+  .primer .card{width:min(780px,96vw);max-height:88vh;overflow:auto;border:1px solid #2b3d4d;border-radius:10px;background:var(--panel);padding:20px 22px 24px}
+  .primer h2{margin:0 0 6px;font:24px/1.2 var(--serif)}
+  .primer .lead{font:12px/19px var(--mono);color:var(--quiet);margin-bottom:18px}
+  .primer h3{margin:18px 0 6px;font:12px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+  .primer p{margin:0 0 8px;font-size:12px;line-height:19px;color:var(--muted);max-width:72ch}
+  .primer .close{float:right;border:1px solid var(--rule);border-radius:5px;background:none;color:var(--muted);height:26px;padding:0 9px;font:12px var(--mono)}
+  .primer .close:hover{background:var(--raised);color:var(--ink)}
+  .primer .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 22px}
+
   @media (max-width:1100px){ .body{grid-template-columns:48px minmax(0,1fr) 280px} .crumb button{max-width:110px} }
   @media (max-width:820px){
     .body,.body.no-inspector{grid-template-columns:1fr;grid-template-rows:40px minmax(0,1fr)}
     .rail{flex-direction:row;justify-content:flex-start;overflow-x:auto;border-right:0;border-bottom:1px solid var(--rule);padding:3px 5px;gap:1px}
     .rail button{width:34px;height:32px;flex:none} .rail .spacer{display:none}
+    .pipeline{flex-direction:column;padding:10px} .pstage{max-width:none;flex:none} .parrow{display:none} .primer .grid{grid-template-columns:1fr}
     .inspector{position:absolute;right:0;top:92px;bottom:82px;width:min(330px,92vw);z-index:15;border-left:1px solid var(--rule);box-shadow:-14px 0 40px rgba(0,0,0,.5)}
     .workspace.split{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) 150px 150px}
     .pane[data-pos="left"]{grid-column:1;grid-row:1} .pane[data-pos="right"]{grid-column:1;grid-row:2} .pane[data-pos="bottom"]{grid-column:1;grid-row:3}
-    .cmdbtn{flex:1 1 auto} .brand{font-size:20px} .topacts .tbtn:nth-child(2){display:none}
+    .cmdbtn{flex:1 1 auto} .brand{font-size:20px} .crumb{display:none} .topacts #openAs,.topacts #viewsBtn{display:none}
   }
   @media (max-width:560px){
     .app{grid-template-rows:48px minmax(0,1fr) 56px 20px}
-    header{gap:7px;padding:0 9px} .brand span{display:none} .crumb{display:none}
+    header{gap:5px;padding:0 8px} .brand{font-size:18px} .brand span{display:none} .crumb{display:none}
+    .cmdbtn{min-width:70px} .topacts{gap:3px} .topacts .tbtn{padding:0 6px} .topacts #inspBtn{display:none}
     .topacts .tbtn{padding:0 7px} .clock{min-width:128px;font-size:11px}
     .inspector{top:88px;bottom:76px;width:100vw}
     .pane-head select{max-width:90px}
+    .pipeline{flex-direction:column;padding:10px}
+    .pstage{max-width:none;flex:none}
+    .parrow{display:none}
+    .primer .grid{grid-template-columns:1fr}
+    .fcard{flex:1 1 45%}
   }
 </style>
 </head>
@@ -202,6 +246,7 @@
     <button class="cmdbtn" id="cmdOpen"><span>Resolve an object, id, actor…</span><kbd>⌘K</kbd></button>
     <div class="crumb" id="crumb"></div>
     <div class="topacts">
+      <button class="tbtn" id="primerBtn">How it works</button>
       <button class="tbtn" id="openAs">Open as…</button>
       <button class="tbtn" id="viewsBtn">Views</button>
       <button class="tbtn primary" id="lensBtn">Lens</button>
@@ -211,14 +256,15 @@
 
   <div class="body" id="body">
     <nav class="rail" id="rail" aria-label="Views">
-      <button data-view="inbox" aria-pressed="true" title="Needs attention"><svg viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h9"/><circle cx="15" cy="14" r="2"/></svg></button>
-      <button data-view="graph" aria-pressed="false" title="Graph"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2"/><circle cx="4" cy="5" r="1.8"/><circle cx="16" cy="6" r="1.8"/><circle cx="7" cy="16" r="1.8"/><path d="M8.5 8.5L5 6.3M11.5 8.7L14.5 8M9 12l-1.5 2.8"/></svg></button>
-      <button data-view="timeline" aria-pressed="false" title="Timeline"><svg viewBox="0 0 20 20"><path d="M3 6h14M3 10h9M3 14h12"/><circle cx="14" cy="10" r="1.5"/><circle cx="17" cy="14" r="1.5"/></svg></button>
-      <button data-view="text" aria-pressed="false" title="Text log"><svg viewBox="0 0 20 20"><path d="M4 4h12M4 8h12M4 12h8M4 16h10"/></svg></button>
-      <button data-view="board" aria-pressed="false" title="Board"><svg viewBox="0 0 20 20"><rect x="3" y="4" width="4" height="12" rx="1"/><rect x="8" y="4" width="4" height="9" rx="1"/><rect x="13" y="4" width="4" height="11" rx="1"/></svg></button>
-      <button data-view="table" aria-pressed="false" title="Table"><svg viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="1"/><path d="M3 8h14M8 8v8"/></svg></button>
-      <button data-view="world" aria-pressed="false" title="World"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.4"/><ellipse cx="10" cy="10" rx="8" ry="3.6"/><ellipse cx="10" cy="10" rx="3.6" ry="8"/></svg></button>
-      <button data-view="context" aria-pressed="false" title="Context cut"><svg viewBox="0 0 20 20"><rect x="3" y="6" width="14" height="8" rx="1"/><path d="M7 6v8M11 6v8"/></svg></button>
+      <button data-view="pipeline" aria-pressed="true" title="How work flows"><svg viewBox="0 0 20 20"><circle cx="4" cy="6" r="1.8"/><circle cx="10" cy="6" r="1.8"/><circle cx="16" cy="6" r="1.8"/><path d="M5.8 6h2.4M11.8 6h2.4M4 9v3M10 9v3M16 9v3"/></svg></button>
+      <button data-view="inbox" aria-pressed="false" title="Needs you"><svg viewBox="0 0 20 20"><path d="M3 5h14M3 10h14M3 15h9"/><circle cx="15" cy="14" r="2"/></svg></button>
+      <button data-view="graph" aria-pressed="false" title="Connections"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2"/><circle cx="4" cy="5" r="1.8"/><circle cx="16" cy="6" r="1.8"/><circle cx="7" cy="16" r="1.8"/><path d="M8.5 8.5L5 6.3M11.5 8.7L14.5 8M9 12l-1.5 2.8"/></svg></button>
+      <button data-view="timeline" aria-pressed="false" title="History"><svg viewBox="0 0 20 20"><path d="M3 6h14M3 10h9M3 14h12"/><circle cx="14" cy="10" r="1.5"/><circle cx="17" cy="14" r="1.5"/></svg></button>
+      <button data-view="text" aria-pressed="false" title="What was said"><svg viewBox="0 0 20 20"><path d="M4 4h12M4 8h12M4 12h8M4 16h10"/></svg></button>
+      <button data-view="board" aria-pressed="false" title="Work states"><svg viewBox="0 0 20 20"><rect x="3" y="4" width="4" height="12" rx="1"/><rect x="8" y="4" width="4" height="9" rx="1"/><rect x="13" y="4" width="4" height="11" rx="1"/></svg></button>
+      <button data-view="table" aria-pressed="false" title="All records"><svg viewBox="0 0 20 20"><rect x="3" y="4" width="14" height="12" rx="1"/><path d="M3 8h14M8 8v8"/></svg></button>
+      <button data-view="world" aria-pressed="false" title="World map"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="2.4"/><ellipse cx="10" cy="10" rx="8" ry="3.6"/><ellipse cx="10" cy="10" rx="3.6" ry="8"/></svg></button>
+      <button data-view="context" aria-pressed="false" title="What they can see"><svg viewBox="0 0 20 20"><rect x="3" y="6" width="14" height="8" rx="1"/><path d="M7 6v8M11 6v8"/></svg></button>
       <span class="spacer"></span>
       <button id="backBtn" title="Back"><svg viewBox="0 0 20 20"><path d="M12 5l-6 5 6 5"/></svg></button>
     </nav>
@@ -242,6 +288,7 @@
       <div class="actions">
         <button id="actFocus">Focus</button><button id="actCopy">Copy id</button><button id="actOpen">Open as…</button>
         <button disabled title="world_act not armed">Edit</button><button disabled title="world_act not armed">Dispatch</button>
+        <div class="note">Locked · acting needs a human to arm <span>world_act</span></div>
       </div>
     </aside>
   </div>
@@ -253,6 +300,15 @@
     <div class="clock num" id="clock">—</div>
   </div>
   <footer><span id="status">loading real harness snapshot…</span><span class="r" id="asOf"></span></footer>
+</div>
+
+<div class="primer" id="primer" hidden>
+  <div class="card">
+    <button class="close" id="primerClose">Close ×</button>
+    <h2>How this world works</h2>
+    <div class="lead">One sentence, then the details when you want them. Nothing here needs a manual.</div>
+    <div id="primerBody"></div>
+  </div>
 </div>
 
 <div class="palette" id="palette" hidden><input id="palInput" placeholder="Name, id, actor, kind:memory, facet:work…" aria-label="Resolve object"><div class="pres" id="presList"></div></div>
@@ -317,6 +373,34 @@ const kindOf = r => r.scope.startsWith('memory/') ? 'memory'
   : r.scope.startsWith('tool/') || r.scope.startsWith('system/') ? 'system'
   : r.kind || 'record';
 
+/* human vocabulary: the plain word leads, the harness word stays one hover away */
+const FNAME = {actors:'People',conversation:'Conversations',work:'Work',memory:'Notes',system:'The world itself'};
+const KNAME = {beat:'moment',text:'moment',message:'moment',thread:'conversation',channel:'room',conversation:'conversation',actor:'participant',participant:'participant',realm_actor:'participant',memory:'note','awaiting-dispatch':'waiting to be sent',claim:'picked up',result:'outcome','work-item':'job',task:'job',artifact:'saved copy','daemon-status':'engine status','hot-lane':'live reload','world-status':'world status','tool-capability':'tool',record:'record'};
+const PNAME = {actor:'only them',commons:'shared',project:'workspace'};
+const VERB = {'awaiting-dispatch':'asked',claim:'picked up',result:'completed','work-item':'asked',text:'said',message:'said',beat:'said',memory:'noted','tool-capability':'offers','daemon-status':'reports','world-status':'reports','hot-lane':'reports',artifact:'saved',participant:'joined'};
+const humanKind = k => KNAME[k] || String(k||'record');
+const humanPrivacy = p => PNAME[p] || (p ? String(p) : 'world');
+function stateOf(n){
+  if (n.kind==='actor'){
+    const seen = n.record ? (field(n.record,'lastSeenAt')||field(n.record,'lastSeen')) : null;
+    const age = seen ? Date.now()-Date.parse(seen) : null;
+    if (age!==null && age < 6*3600*1000) return {key:'here',label:'here now'};
+    if (neighbours(n.id).some(x=>x.type==='addressed')) return {key:'waiting',label:'has waiting jobs'};
+    return {key:'away',label:'away'};
+  }
+  if (n.kind==='need' || n.scope==='awaiting/dispatch') return {key:'waiting',label:'waiting to be sent'};
+  if (n.kind==='result' && ['done','completed','ok'].includes(String(field(n.record||{},'state')).toLowerCase())) return {key:'done',label:'done'};
+  if (n.kind==='claim') return {key:'here',label:'picked up'};
+  return {key:'away',label:'recorded'};
+}
+function stateChip(n){ const s=stateOf(n); return `<span class="st ${s.key}" title="${esc(s.label)}"></span>`; }
+function subjectLine(n){
+  const r=n.record||{};
+  if (n.kind==='actor') return `${humanKind(n.kind)} · ${neighbours(n.id).length} connections · ${humanPrivacy(r.privacy)} · real participant`;
+  const t=timeOf(r);
+  return `${humanKind(n.kind)} · ${humanPrivacy(r.privacy)} · ${t?stamp(t):'no clock'} · ${FNAME[n.facet]}`;
+}
+
 const times = records.map(timeOf).filter(t => t !== null).sort((a,b)=>a-b);
 const t0 = times[0] ?? Date.now()-86400000, t1 = times[times.length-1] ?? Date.now();
 
@@ -351,17 +435,29 @@ const getNode = id => byId.get(id);
 const neighbours = id => adj.get(id) || [];
 
 /* ---------- state / navigation ---------- */
-const VIEW_NAMES = {inbox:'Needs attention',graph:'Graph',timeline:'Timeline',text:'Text log',board:'Board',table:'Table',world:'World',context:'Context cut'};
+const VIEW_NAMES = {pipeline:'How work flows',inbox:'Needs you',graph:'Connections',timeline:'History',text:'What was said',board:'Work states',table:'All records',world:'World map',context:'What they can see'};
+const VIEW_HELP = {
+  pipeline:{what:'One story: work is asked, picked up, runs, returns an outcome, and is remembered.',why:'To understand the whole world before knowing any harness words.',click:'Click a stage to open the matching view.'},
+  inbox:{what:'Jobs and moments that need attention, computed from real fields.',why:'To decide what deserves you next.',click:'Click a row to make it the subject.'},
+  graph:{what:'The subject and everything connected to it by real ids.',why:'To see who asked, who was addressed and what belongs together.',click:'Click a node to follow that connection.'},
+  timeline:{what:'Real moments laid out on their actual UTC clocks.',why:'To see order and gaps without guessing.',click:'Click a mark to inspect that moment.'},
+  text:{what:'The words themselves, in order, with every id made clickable.',why:'To read and quote what was actually said.',click:'Click a chip to jump to that object.'},
+  board:{what:'Work grouped by its real state.',why:'To see what is waiting, picked up or finished.',click:'Click a card to inspect the job.'},
+  table:{what:'Every record as sortable rows with its real fields.',why:'To audit or compare many things at once.',click:'Click a header to sort, a row to inspect.'},
+  world:{what:'The whole world as one spatial map, with your subject marked.',why:'To feel the scale and where things live.',click:'Drag to orbit, scroll to zoom, click a mark.'},
+  context:{what:'What one participant can see, and what is kept from them.',why:'To understand privacy and perception.',click:'Click a row to inspect what they can see.'}
+};
 const state = {
-  subject:null, view:'inbox', layout:'single', paneViews:{single:'inbox',left:'graph',right:'text',bottom:'timeline'},
+  subject:null, view:'pipeline', layout:'single', paneViews:{single:'pipeline',left:'graph',right:'text',bottom:'timeline'},
   cut:{time:1, facets:new Set(FACETS), query:''}, tab:'detail',
-  history:[], hi:-1, playing:false, palette:false, paletteIdx:0, paletteResults:[], named:[]
+  history:[], hi:-1, playing:false, palette:false, paletteIdx:0, paletteResults:[], named:[], booting:true
 };
 try { state.named = JSON.parse(localStorage.getItem('la.workbench.views') || '[]'); } catch {}
 function saveNamed(){ try { localStorage.setItem('la.workbench.views', JSON.stringify(state.named)); } catch {} }
 
 function setSubject(n, record=true){
   if (!n) return;
+  if (!state.booting && typeof narrow !== 'undefined' && narrow.matches) $('#inspector').hidden = false;
   state.subject = n;
   if (record){
     state.history = state.history.slice(0, state.hi+1);
@@ -393,9 +489,9 @@ function renderChrome(){
   $('#body').classList.toggle('no-inspector', $('#inspector').hidden);
   const n = state.subject;
   $('#crumb').innerHTML = n
-    ? `<button data-subject="${esc(n.id)}">${esc(n.facet)}</button><span>›</span><button data-subject="${esc(n.id)}">${esc(n.kind)}</button><span>›</span><b>${esc(short(n.label,40))}</b>`
+    ? `<button data-subject="${esc(n.id)}" title="harness: ${esc(n.facet)}">${esc(FNAME[n.facet])}</button><span>›</span><button data-subject="${esc(n.id)}" title="harness: ${esc(n.kind)}">${esc(humanKind(n.kind))}</button><span>›</span><b>${esc(short(n.label,40))}</b>`
     : '<span>no subject selected</span>';
-  $('#status').textContent = `One world · ${actorCounts.size} actors · ${records.length} observed records · 5 facets · real harness snapshot · subject-first workbench`;
+  $('#status').textContent = `One world · ${actorCounts.size} participants · ${records.length} records · 5 parts · real harness snapshot · click anything to understand it`;
   $('#asOf').textContent = `ecsai-journal · ${SNAP.asOf}`;
   $('#t0').textContent=stamp(t0); $('#t1').textContent=stamp((t0+t1)/2); $('#t2').textContent=stamp(t1);
   $('#lensBtn').textContent = state.layout==='split' ? 'Exit lens' : 'Lens';
@@ -404,7 +500,7 @@ function setupLayout(){
   const w = $('#workspace');
   w.classList.toggle('split', state.layout==='split');
   const opts = Object.entries(VIEW_NAMES).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
-  const facets = FACETS.map(f=>`<button data-facet="${f}" aria-pressed="${state.cut.facets.has(f)}">${f}</button>`).join('');
+  const facets = FACETS.map(f=>`<button data-facet="${f}" title="harness: ${f}" aria-pressed="${state.cut.facets.has(f)}">${FNAME[f]}</button>`).join('');
   const pane = (pos,title) => `<section class="pane" data-pos="${pos}"><div class="pane-head"><span class="dot"></span><select data-pane="${pos}" aria-label="View for ${title}">${opts}</select><span class="n"></span>${pos==='bottom'?'<button data-closepane="1" title="Close pane">×</button>':''}</div><div class="facetbar" role="group" aria-label="Facet filter">${facets}</div><div class="surface${title==='World'?' canvas':''}" id="surface-${pos}"></div></section>`;
   if (state.layout==='single') w.innerHTML = pane('single', VIEW_NAMES[state.paneViews.single]);
   else w.innerHTML = pane('left',VIEW_NAMES[state.paneViews.left]) + pane('right',VIEW_NAMES[state.paneViews.right]) + pane('bottom',VIEW_NAMES[state.paneViews.bottom]);
@@ -428,6 +524,27 @@ const chip = (id,label) => `<button class="chip" data-subject="${esc(id)}">${gly
 
 /* ---------- views ---------- */
 const VIEWS = {};
+function syncFacetButtons(){ $$('#workspace [data-facet]').forEach(b=>b.setAttribute('aria-pressed',String(state.cut.facets.has(b.dataset.facet)))); }
+function openStage(x){ state.cut.facets = new Set(x.facets); syncFacetButtons(); setView(x.view); }
+
+VIEWS.pipeline = s => {
+  const all = cutRecords();
+  const resultIds = new Set(all.filter(r=>r.scope==='tasks/results').map(r=>String(field(r,'taskId'))));
+  const stages = [
+    {label:'asked', n:all.filter(r=>r.scope==='awaiting/dispatch'||r.scope==='tasks/work').length, d:'A request with no answer yet.', view:'inbox', facets:['work']},
+    {label:'picked up', n:all.filter(r=>r.scope==='tasks/claims').length, d:'A participant took the job.', view:'board', facets:['work']},
+    {label:'running', n:all.filter(r=>r.scope==='tasks/claims'&&!resultIds.has(String(field(r,'taskId')))).length, d:'No outcome yet.', view:'board', facets:['work']},
+    {label:'outcome', n:all.filter(r=>r.scope==='tasks/results').length, d:'What came back, including cancellations.', view:'table', facets:['work']},
+    {label:'remembered', n:all.filter(r=>r.scope.startsWith('memory/')).length, d:'Notes the world keeps about itself.', view:'text', facets:['memory']}
+  ];
+  s.innerHTML = `<div class="vhead"><b>How work flows</b><span class="grow"></span><span>real counts from this snapshot</span></div><div class="pipeline">` +
+    stages.map((x,i)=>`<div class="pstage" data-stage="${i}" tabindex="0" role="button"><div class="n num">${x.n}</div><div class="l">${x.label}</div><div class="d">${x.d}</div></div>${i<stages.length-1?'<span class="parrow">→</span>':''}`).join('') +
+    `</div><div class="plegend"><b>Every job starts as a request, gets picked up by someone, produces an outcome, and is remembered.</b> Notes are only them, shared, or workspace. Anything that acts stays locked until a human allows it.</div><div class="facetgrid">` +
+    FACETS.map(f=>`<div class="fcard" data-openfacet="${f}" tabindex="0" role="button"><b>${FNAME[f]}</b><span>${all.filter(r=>facetOf(r)===f).length} records</span></div>`).join('') + '</div>';
+  s.querySelectorAll('[data-stage]').forEach(el=>el.onclick=()=>openStage(stages[Number(el.dataset.stage)]));
+  s.querySelectorAll('[data-openfacet]').forEach(el=>el.onclick=()=>{ state.cut.facets=new Set([el.dataset.openfacet]); syncFacetButtons(); setView('table'); });
+  return all.length;
+};
 
 VIEWS.inbox = s => {
   const recs = cutRecords();
@@ -447,8 +564,8 @@ VIEWS.inbox = s => {
   return groups.reduce((a,g)=>a+g[2].length,0);
 };
 function rowHTML(r, why){
-  const t = timeOf(r);
-  return `<div class="row" data-subject="${esc(r.id)}" tabindex="0" role="button" aria-current="${state.subject?.id===r.id}"><span class="glyph" style="background:${FCOL[facetOf(r)]}"></span><div class="main"><div class="label">${esc(r.label)}</div><div class="meta">${esc(r.kind)} · ${esc(r.scope)} · ${esc(actorOf(r)||'world')} · ${esc(why||'')}</div></div><span class="time">${t?stamp(t):'—'}</span></div>`;
+  const t = timeOf(r), v = VERB[r.kind] || humanKind(r.kind);
+  return `<div class="row" data-subject="${esc(r.id)}" tabindex="0" role="button" title="harness: ${esc(r.scope)} · ${esc(r.kind)}" aria-current="${state.subject?.id===r.id}">${stateChip({kind:r.kind,scope:r.scope,record:r})}<span class="glyph" style="background:${FCOL[facetOf(r)]}"></span><div class="main"><div class="label">${esc(r.label)}</div><div class="meta">${esc(v)} · ${esc(humanKind(r.kind))} · ${esc(actorOf(r)||'world')} · ${esc(humanPrivacy(r.privacy))}${why?` · ${esc(why)}`:''}</div></div><span class="time">${t?stamp(t):'—'}</span></div>`;
 }
 
 VIEWS.graph = s => {
@@ -537,7 +654,7 @@ VIEWS.table = s => {
   const cols=[['kind','kind'],['label','label'],['facet','facet'],['scope','scope'],['actor','actor'],['at','at'],['privacy','privacy']];
   s.innerHTML = '<div class="vhead"><b>Table</b><span class="grow"></span><span>click a header to sort</span></div><div style="height:calc(100% - 35px);overflow:auto"><table><thead><tr>' +
     cols.map(([k,l])=>`<th data-sort="${k}">${l}${sort===k?(dir==='desc'?' ↓':' ↑'):''}</th>`).join('') + '</tr></thead><tbody>' +
-    rs.map(r=>`<tr data-subject="${esc(r.id)}" tabindex="0" role="button" aria-current="${state.subject?.id===r.id}"><td>${esc(r.kind)}</td><td>${esc(short(r.label,60))}</td><td>${esc(facetOf(r))}</td><td>${esc(r.scope)}</td><td>${esc(r.actorId||'—')}</td><td>${timeOf(r)?stamp(timeOf(r)):'—'}</td><td>${esc(r.privacy||'—')}</td></tr>`).join('') + '</tbody></table></div>';
+    rs.map(r=>`<tr data-subject="${esc(r.id)}" tabindex="0" role="button" title="harness: ${esc(r.scope)} · ${esc(r.kind)}" aria-current="${state.subject?.id===r.id}"><td><span title="harness: ${esc(r.kind)}">${esc(humanKind(r.kind))}</span></td><td>${esc(short(r.label,60))}</td><td><span title="harness: ${esc(facetOf(r))}">${esc(FNAME[facetOf(r)])}</span></td><td>${esc(r.scope)}</td><td>${esc(r.actorId||'—')}</td><td>${timeOf(r)?stamp(timeOf(r)):'—'}</td><td><span title="harness: ${esc(r.privacy||'')}">${esc(humanPrivacy(r.privacy))}</span></td></tr>`).join('') + '</tbody></table></div>';
   $$('th[data-sort]',s).forEach(th=>th.onclick=()=>{ const k=th.dataset.sort; const next=(k===s.dataset.sort && s.dataset.dir==='desc')?'asc':'desc'; s.dataset.sort=k; s.dataset.dir=next; VIEWS.table(s); });
   return rs.length;
 };
@@ -618,14 +735,24 @@ VIEWS.world = s => {
   return W.meshes.size;
 };
 
+function addHelp(surface, view){
+  const head = surface.querySelector('.vhead'); if(!head || head.querySelector('[data-help]')) return;
+  const b=document.createElement('button'); b.className='helpbtn'; b.dataset.help=view; b.textContent='?'; b.title='What is this view?';
+  head.appendChild(b);
+  const h=VIEW_HELP[view] || VIEW_HELP.inbox;
+  const c=document.createElement('div'); c.className='helpcard'; c.hidden=true;
+  c.innerHTML=`<b>What</b> ${esc(h.what)}<br><b>Why</b> ${esc(h.why)}<br><b>Click</b> ${esc(h.click)}`;
+  head.after(c);
+}
 function renderAll(){
   const panes = state.layout==='single' ? ['single'] : ['left','right','bottom'];
   for(const pos of panes){
     const view=state.paneViews[pos], s=document.getElementById('surface-'+pos); if(!s) continue;
     if(view==='world' && W) W.mounted=false;
     let n=0; try{ n=VIEWS[view](s); }catch(e){ s.innerHTML=`<div class="empty"><b>View failed</b>${esc(e.message)}</div>`; }
+    addHelp(s,view);
     const head=s.parentElement.querySelector('select'); if(head) head.value=view;
-    const cnt=s.parentElement.querySelector('.n'); if(cnt) cnt.textContent=n+' objects';
+    const cnt=s.parentElement.querySelector('.n'); if(cnt) cnt.textContent=n+' records';
   }
   renderInspector();
 }
@@ -645,13 +772,13 @@ function renderInspector(){
   }
   const r=n.record||{};
   const data=(()=>{try{return JSON.parse(r.data||'{}');}catch{return {};}})();
-  const rows=[['id',chip(n.id,n.id)],['kind',esc(n.kind)],['facet',esc(n.facet)],['scope',esc(n.scope||r.section||'—')],['actor',n.actor?chip('actor:'+n.actor,n.actor):'—'],['at',r.at?full(Date.parse(r.at)):'—'],['privacy',esc(r.privacy||'—')],['label',esc(short(n.label,80))]];
+  const rows=[['id',chip(n.id,n.id)],['kind',`<span title="harness: ${esc(n.kind)}">${esc(humanKind(n.kind))}</span>`],['facet',`<span title="harness: ${esc(n.facet)}">${esc(FNAME[n.facet])}</span>`],['scope',`<span title="harness section">${esc(n.scope||r.section||'—')}</span>`],['actor',n.actor?chip('actor:'+n.actor,n.actor):'—'],['at',r.at?full(Date.parse(r.at)):'—'],['privacy',`<span title="harness: ${esc(r.privacy||'')}">${esc(humanPrivacy(r.privacy))}</span>`],['label',esc(short(n.label,80))]];
   for(const [k,v] of Object.entries(data).slice(0,14)){
     const idF=/^(actor|actorId|agentId|addressedTo|threadId|conversationId|channelId|taskId|docId)$/.test(k);
     const val=Array.isArray(v)?v.map(x=>idF?chip(String(x),short(x,26)):esc(short(String(x),70))).join('<br>'):(idF&&v!=null?chip(String(v),short(v,36)):esc(short(typeof v==='object'?JSON.stringify(v):String(v),90)));
     rows.push([k,val]);
   }
-  body.innerHTML=`<h3>${esc(n.label)}</h3><div class="sub">one world · attributable record · real harness data</div><dl class="kv">${rows.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>`;
+  body.innerHTML=`<h3>${stateChip(n)}${esc(n.label)}</h3><div class="sub">${esc(subjectLine(n))}</div><dl class="kv">${rows.map(([k,v])=>`<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>`;
 }
 $$('.itabs button[data-itab]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.itab;renderInspector();});
 $('#inspClose').onclick=()=>{ $('#inspector').hidden=true; renderChrome(); };
@@ -715,6 +842,7 @@ function applyNamed(v){ state.view=v.view; state.paneViews.single=v.view; state.
 
 /* ---------- chips, hover, global keys ---------- */
 document.addEventListener('click',e=>{
+  const h=e.target.closest('[data-help]'); if(h){ const card=h.closest('.vhead')?.nextElementSibling; if(card?.classList.contains('helpcard')) card.hidden=!card.hidden; return; }
   const c=e.target.closest('[data-subject]'); if(c){ const n=getNode(c.dataset.subject); if(n)setSubject(n); return; }
   const v=e.target.closest('#rail button[data-view]'); if(v){ setView(v.dataset.view); return; }
   if(!e.target.closest('.menu,.palette')) $('#menu').hidden=true;
@@ -724,7 +852,7 @@ function explainAt(c,x,y){
   const n=getNode(c.dataset.subject); if(!n)return;
   const t=timeOf(n.record); const r=state.subject?neighbours(state.subject.id).find(z=>z.id===n.id):null;
   const ex=$('#explain'); ex.hidden=false;
-  ex.innerHTML=`<b>${esc(n.label)}</b>${esc(n.kind)} · ${esc(n.facet)} · ${esc(n.scope||'')}<br>${r?`<i>${esc(r.type)} ${esc(r.dir)} from subject</i><br>`:''}${t?full(t)+'<br>':''}${esc(n.record?.privacy||'')}`;
+  ex.innerHTML=`<b>${stateChip(n)}${esc(n.label)}</b><i>Why is this here?</i> ${r?`${esc(r.type)} · ${esc(r.dir)} from the subject`:`part of ${esc(FNAME[n.facet])}`}<br>${esc(stateOf(n).label)} · ${esc(humanKind(n.kind))} · ${esc(humanPrivacy(n.record?.privacy))}<br>${t?full(t)+'<br>':''}<span style="color:var(--quiet)">harness: ${esc(n.scope||'')} · ${esc(n.kind)}</span>`;
   ex.style.left=Math.min(x+14,innerWidth-310)+'px'; ex.style.top=Math.min(y+14,innerHeight-110)+'px';
 }
 document.addEventListener('pointerover',e=>{
@@ -738,10 +866,12 @@ document.addEventListener('focusin',e=>{
 document.addEventListener('pointerout',()=>{ clearTimeout(hoverT); $('#explain').hidden=true; });
 document.addEventListener('focusout',()=>{ $('#explain').hidden=true; });
 document.addEventListener('keydown',e=>{
+  const ctrl=e.target.closest?.('[data-stage],[data-openfacet]');
+  if(ctrl && (e.key==='Enter'||e.key===' ')){ e.preventDefault(); ctrl.click(); return; }
   const act=e.target.closest?.('[data-subject]');
   if(act && act.tagName!=='BUTTON' && (e.key==='Enter'||e.key===' ')){ e.preventDefault(); const n=getNode(act.dataset.subject); if(n)setSubject(n); return; }
   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openPalette();return;}
-  if(e.key==='Escape'){ closePalette(); $('#menu').hidden=true; if(innerWidth<=820 && !$('#inspector').hidden){ $('#inspector').hidden=true; renderChrome(); } return; }
+  if(e.key==='Escape'){ closePalette(); $('#menu').hidden=true; $('#primer').hidden=true; if(innerWidth<=820 && !$('#inspector').hidden){ $('#inspector').hidden=true; renderChrome(); } return; }
   if(e.target.tagName==='INPUT')return;
   if(e.key==='f'||e.key==='F'){setLayout(state.layout==='split'?'single':'split');}
   if(e.key==='Backspace'){e.preventDefault();goBack();}
@@ -764,6 +894,23 @@ requestAnimationFrame(tick);
 /* ---------- chrome wiring ---------- */
 $('#lensBtn').onclick = () => setLayout(state.layout==='split'?'single':'split');
 $('#backBtn').onclick = goBack;
+function renderPrimer(){
+  const counts = f => records.filter(r=>facetOf(r)===f).length;
+  $('#primerBody').innerHTML = `
+    <h3>The one-sentence version</h3>
+    <p>Work is <b>asked</b>, picked up by a participant, runs, returns an <b>outcome</b>, and is <b>remembered</b>. That is the whole world. Everything else is detail you can open when you need it.</p>
+    <h3>The five parts</h3>
+    <div class="grid">${FACETS.map(f=>`<p><b>${FNAME[f]}</b> — ${counts(f)} records. <span style="color:var(--quiet)">harness: ${f}</span></p>`).join('')}</div>
+    <h3>Plain words for harness words</h3>
+    <div class="grid">${[['moment','beat'],['job','work item'],['picked up','claim'],['outcome','result'],['waiting to be sent','awaiting/dispatch'],['participant','actor'],['what they can see','context cut'],['locked','deny-by-default']].map(([a,b])=>`<p><b>${a}</b> <span style="color:var(--quiet)">was: ${b}</span></p>`).join('')}</div>
+    <h3>What you can safely do</h3>
+    <p>You can look at everything, follow any connection and prepare a change. Buttons that <b>act</b> are locked and say <i>world_act not armed</i> until a human allows them. Private notes are labelled <b>only them</b>; shared notes are labelled <b>shared</b>.</p>
+    <h3>How to move</h3>
+    <p>Press <b>⌘K</b> and type a name or id — one more click opens it. Click anything to make it the subject; the panel on the right explains it. Click <b>?</b> in any view for what it shows. Nothing is more than two clicks away.</p>`;
+}
+$('#primerBtn').onclick=()=>{ renderPrimer(); $('#primer').hidden=false; };
+$('#primerClose').onclick=()=>$('#primer').hidden=true;
+$('#primer').addEventListener('click',e=>{ if(e.target===$('#primer')) $('#primer').hidden=true; });
 
 /* ---------- boot ---------- */
 const narrow = matchMedia('(max-width:820px)');
@@ -773,6 +920,7 @@ setupLayout();
 const start = nodes.filter(n=>n.kind==='actor').sort((a,b)=>neighbours(b.id).length-neighbours(a.id).length)[0];
 setSubject(start || nodes.find(n=>n.record) || nodes[0]);
 setCursor(1000);
+state.booting = false;
 
 </script>
 </body>

@@ -233,7 +233,7 @@
     .inspector{position:absolute;right:0;top:92px;bottom:82px;width:min(330px,92vw);z-index:15;border-left:1px solid var(--rule);box-shadow:-14px 0 40px rgba(0,0,0,.5)}
     .workspace.split{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) 150px 150px}
     .pane[data-pos="left"]{grid-column:1;grid-row:1} .pane[data-pos="right"]{grid-column:1;grid-row:2} .pane[data-pos="bottom"]{grid-column:1;grid-row:3}
-    .cmdbtn{flex:1 1 auto} .brand{font-size:20px} .crumb{display:none} .topacts #openAs,.topacts #viewsBtn{display:none}
+    .cmdbtn{flex:1 1 auto} .brand{font-size:20px} .crumb{max-width:118px} .crumb .cfacet,.crumb .ckind,.crumb .sep-f,.crumb .sep-s,.crumb .sep-v,.crumb .cview{display:none} .crumb .csubject{max-width:92px} .topacts #openAs,.topacts #viewsBtn{display:none}
   }
   @media (max-width:560px){
     .app{grid-template-rows:48px minmax(0,1fr) 56px 20px}
@@ -450,7 +450,7 @@ const VIEW_NAMES = {pipeline:'How work flows',inbox:'Needs you',graph:'Connectio
 const VIEW_HELP = {
   pipeline:{what:'One story: work is asked, picked up, runs, returns an outcome, and is remembered.',why:'To understand the whole world before knowing any harness words.',click:'Click a stage to open the matching view.'},
   inbox:{what:'Jobs and moments that need attention, computed from real fields.',why:'To decide what deserves you next.',click:'Click a row to make it the subject.'},
-  graph:{what:'Actors and moments as vertices. Lines are built from real ids and real clocks — you choose which rules make a connection.',why:'To follow participation, conversation or time without guessing.',click:'Toggle a rule, set the time window, change projection, then click a node.'},
+  graph:{what:'Actors and moments as vertices. Lines are built from real ids and real clocks — you choose which rules make a connection and which shape reveals the pattern.',why:'Radial shows neighbourhood, Time lanes shows sequence, Who ↔ what shows participation, Time ring shows recurring loops.',click:'Toggle a rule, set the window, change projection, then click a node. Selection never moves the points.'},
   timeline:{what:'Real moments laid out on their actual UTC clocks.',why:'To see order and gaps without guessing.',click:'Click a mark to inspect that moment.'},
   text:{what:'The words themselves, in order, with every id made clickable.',why:'To read and quote what was actually said.',click:'Click a chip to jump to that object.'},
   board:{what:'Work grouped by its real state.',why:'To see what is waiting, picked up or finished.',click:'Click a card to inspect the job.'},
@@ -477,7 +477,25 @@ function setSubject(n, record=true){
     state.hi = state.history.length-1;
   }
   if (state.layout==='single' && state.view==='world') focusWorld(n);
-  renderChrome(); renderAll();
+  renderChrome(); renderInspector(); refreshSelection();
+}
+/* Selection never rebuilds a scene: points stay where they are. Only highlight
+   state changes, plus the two views that are genuinely subject-scoped. */
+function refreshSelection(){
+  const id=state.subject?.id;
+  $$('[data-subject]').forEach(el=>{ if(el.hasAttribute('aria-current')) el.setAttribute('aria-current', String(el.dataset.subject===id)); });
+  $$('#workspace .surface').forEach(s=>{
+    const view=s.parentElement.querySelector('select')?.value;
+    if(view==='graph') s.querySelectorAll('.gnode').forEach(g=>g.classList.toggle('sel', g.dataset.subject===id));
+    if(view==='text'||view==='context'){
+      const ae=document.activeElement;
+      const wasFilter=ae?.hasAttribute?.('data-logfilter');
+      const pos=ae?.selectionStart;
+      VIEWS[view](s);
+      if(wasFilter){ const inp=s.querySelector('[data-logfilter]'); if(inp){ inp.focus(); if(pos!==undefined) inp.setSelectionRange(pos,pos); } }
+    }
+    if(view==='world' && W) for(const [mid,m] of W.meshes) m.material=(mid===id)?W.matSel:W.matByF[getNode(mid)?.facet||'system'];
+  });
 }
 function goBack(){ if (state.hi<=0) return; state.hi--; const n=getNode(state.history[state.hi]); if(n) setSubject(n,false); }
 function setView(v, pos=null){
@@ -500,9 +518,10 @@ function renderChrome(){
   $('#inspBtn').setAttribute('aria-pressed', String(!$('#inspector').hidden));
   $('#body').classList.toggle('no-inspector', $('#inspector').hidden);
   const n = state.subject;
+  const viewName=VIEW_NAMES[state.view]||'';
   $('#crumb').innerHTML = n
-    ? `<button data-subject="${esc(n.id)}" title="harness: ${esc(n.facet)}">${esc(FNAME[n.facet])}</button><span>›</span><button data-subject="${esc(n.id)}" title="harness: ${esc(n.kind)}">${esc(humanKind(n.kind))}</button><span>›</span><b>${esc(short(n.label,40))}</b>`
-    : '<span>no subject selected</span>';
+    ? `<button class="cworld" data-home title="Back to the story">World</button><span class="sep sep-w">›</span><button class="cfacet" data-facetcrumb="${esc(n.facet)}" title="harness: ${esc(n.facet)}">${esc(FNAME[n.facet])}</button><span class="sep sep-f">›</span><button class="ckind" data-kindcrumb="${esc(n.kind)}" title="harness: ${esc(n.kind)}">${esc(humanKind(n.kind))}</button><span class="sep sep-s">›</span><button class="csubject" data-subject="${esc(n.id)}" title="Selected subject">${esc(short(n.label,40))}</button><span class="sep sep-v">›</span><span class="cview">${esc(viewName)}</span>`
+    : `<button class="cworld" data-home title="Back to the story">World</button><span class="sep sep-w">›</span><span class="cview">${esc(viewName)}</span>`;
   $('#status').textContent = `One world · ${actorCounts.size} participants · ${records.length} records · 5 parts · real harness snapshot · click anything to understand it`;
   $('#asOf').textContent = `ecsai-journal · ${SNAP.asOf}`;
   $('#t0').textContent=stamp(t0); $('#t1').textContent=stamp((t0+t1)/2); $('#t2').textContent=stamp(t1);
@@ -668,10 +687,20 @@ VIEWS.graph = s => {
   const pos=new Map();
   if(g.projection==='radial'){
     shown.forEach((n,i)=>{ const a=(i/Math.max(1,shown.length-1))*Math.PI*2+hash(n.id)*6; const rad=i===0?0:i<25?150:255; pos.set(n.id,{x:Math.cos(a)*rad,y:Math.sin(a)*rad*.72}); });
-  } else {
+  } else if(g.projection==='lanes'){
     const ts=shown.filter(n=>n.record&&timeOf(n.record)!==null).map(n=>timeOf(n.record));
     const lo=Math.min(...ts,t0), hi=Math.max(...ts,t1);
     shown.forEach(n=>{ const t=n.record?timeOf(n.record):null; const x=t?((t-lo)/(hi-lo||1))*640-320:(hash(n.id)*620-310); const lane=FACETS.indexOf(n.facet); pos.set(n.id,{x,y:(lane-2)*68+(hash(n.id+'y')-.5)*18}); });
+  } else if(g.projection==='bipartite'){
+    const actors=shown.filter(n=>n.kind==='actor').sort((a,b)=>degree(b.id)-degree(a.id));
+    const others=shown.filter(n=>n.kind!=='actor').sort((a,b)=>(a.record?timeOf(a.record)||0:0)-(b.record?timeOf(b.record)||0:0));
+    actors.forEach((n,i)=>pos.set(n.id,{x:-250,y:(i-(actors.length-1)/2)*Math.min(22,540/Math.max(1,actors.length))}));
+    others.forEach((n,i)=>pos.set(n.id,{x:250,y:(i-(others.length-1)/2)*Math.min(8,540/Math.max(1,others.length))}));
+  } else {
+    const timed=shown.filter(n=>n.record&&timeOf(n.record)!==null).sort((a,b)=>timeOf(a.record)-timeOf(b.record));
+    const rest=shown.filter(n=>!timed.includes(n));
+    timed.forEach((n,i)=>{ const a=i/Math.max(1,timed.length)*Math.PI*2-Math.PI/2; pos.set(n.id,{x:Math.cos(a)*248,y:Math.sin(a)*248}); });
+    rest.forEach((n,i)=>{ const a=i/Math.max(1,rest.length)*Math.PI*2; pos.set(n.id,{x:Math.cos(a)*112,y:Math.sin(a)*112}); });
   }
   const shownIds=new Set(shown.map(n=>n.id));
   const shownConnected=new Set();
@@ -683,9 +712,10 @@ VIEWS.graph = s => {
     const p=pos.get(n.id), r=n.id===center?10:(n.kind==='actor'?6:4);
     const worth = i===0 || n.id===state.subject?.id;
     const label=worth?short(n.label, i===0?16:9):'';
-    return `<g class="gnode ${n.id===center?'gcenter sel':''}" data-subject="${esc(n.id)}" tabindex="0" role="button" aria-label="${esc(n.label)}"><title>${esc(n.label)}</title><circle cx="${p.x}" cy="${p.y}" r="${r}" stroke="${FCOL[n.facet]}"/>${label?`<text x="${p.x}" y="${p.y+r+12}">${esc(label)}</text>`:''}</g>`;
+    const iso=g.projection!=='radial' && !shownConnected.has(n.id) && n.id!==state.subject?.id ? ' opacity=".22"' : '';
+    return `<g class="gnode ${n.id===center?'gcenter sel':''}"${iso} data-subject="${esc(n.id)}" tabindex="0" role="button" aria-label="${esc(n.label)}"><title>${esc(n.label)}</title><circle cx="${p.x}" cy="${p.y}" r="${r}" stroke="${FCOL[n.facet]}"/>${label?`<text x="${p.x}" y="${p.y+r+12}">${esc(label)}</text>`:''}</g>`;
   }).join('');
-  const bar=`<div class="graphbar"><span>Connect by</span>${EDGE_RULES.map(([k,l])=>`<button data-edge="${k}" aria-pressed="${g.types.has(k)}">${l}</button>`).join('')}<span>Window</span><input type="range" min="1" max="24" value="${g.windowHours}" data-window aria-label="Time connection window in hours"><span>Projection</span><select data-proj aria-label="Graph projection"><option value="radial" ${g.projection==='radial'?'selected':''}>Radial</option><option value="lanes" ${g.projection==='lanes'?'selected':''}>Time lanes</option></select></div>`;
+  const bar=`<div class="graphbar"><span>Connect by</span>${EDGE_RULES.map(([k,l])=>`<button data-edge="${k}" aria-pressed="${g.types.has(k)}">${l}</button>`).join('')}<span>Window</span><input type="range" min="1" max="24" value="${g.windowHours}" data-window aria-label="Time connection window in hours"><span>Projection</span><select data-proj aria-label="Graph projection"><option value="radial" ${g.projection==='radial'?'selected':''}>Radial</option><option value="lanes" ${g.projection==='lanes'?'selected':''}>Time lanes</option><option value="bipartite" ${g.projection==='bipartite'?'selected':''}>Who ↔ what</option><option value="ring" ${g.projection==='ring'?'selected':''}>Time ring</option></select></div>`;
   const legend=`<div class="edgelegend">${EDGE_RULES.filter(([k])=>g.types.has(k)).map(([k,l])=>`<span><i style="background:${ECOL[k]}"></i>${l}</span>`).join('')}</div>`;
   s.innerHTML=`<div class="vhead"><b>${esc(center?short(getNode(center)?.label||center,36):'Connected world')}</b><span class="grow"></span><span>${shown.length} objects · ${visibleEdges.length} connections · ${shownIsolated} isolated</span></div>${bar}${legend}<svg class="diagram" viewBox="-360 -260 720 520"><g id="gzoom">${edgeHTML}${shapes}</g></svg>`;
   bindDiagram(s.querySelector('svg'));
@@ -943,6 +973,9 @@ function applyNamed(v){ state.view=v.view; state.paneViews.single=v.view; state.
 /* ---------- chips, hover, global keys ---------- */
 document.addEventListener('click',e=>{
   const h=e.target.closest('[data-help]'); if(h){ const card=h.closest('.vhead')?.nextElementSibling; if(card?.classList.contains('helpcard')) card.hidden=!card.hidden; return; }
+  const home=e.target.closest('[data-home]'); if(home){ state.cut.facets=new Set(FACETS); state.subject=null; syncFacetButtons(); renderChrome(); setView('pipeline'); return; }
+  const fc=e.target.closest('[data-facetcrumb]'); if(fc){ state.cut.facets=new Set([fc.dataset.facetcrumb]); syncFacetButtons(); setView('table'); return; }
+  const kc=e.target.closest('[data-kindcrumb]'); if(kc){ const k=kc.dataset.kindcrumb; const v=/memory|note/.test(k)?'text':/awaiting|claim|result|work|task|job/.test(k)?'board':/actor|participant/.test(k)?'graph':'text'; setView(v); return; }
   const c=e.target.closest('[data-subject]'); if(c){ const n=getNode(c.dataset.subject); if(n)setSubject(n); return; }
   const v=e.target.closest('#rail button[data-view]'); if(v){ setView(v.dataset.view); return; }
   if(!e.target.closest('.menu,.palette')) $('#menu').hidden=true;

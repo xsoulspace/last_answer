@@ -1,0 +1,444 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>World inspector — layout reference</title>
+<style>
+  :root {
+    --canvas: #09090b;
+    --surface: #18181b;
+    --raised: #27272a;
+    --overlay: #323236;
+    --ink: #f4f4f5;
+    --muted: #a1a1aa;
+    --quiet: #71717a;
+    --rule: #27272a;
+    --accent: #8ddcc2;
+    --danger: #f87171;
+    --caution: #fbbf24;
+    --success: #8ddcc2;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --step: 4px;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--canvas); color: var(--ink);
+    font: 14px/20px var(--sans);
+    letter-spacing: -0.01em;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  ::selection { background: #176d58; color: #f4f4f5; }
+  * { scrollbar-color: var(--raised) transparent; scrollbar-width: thin; }
+
+  .app { height: 100vh; display: flex; flex-direction: column; min-height: 560px; }
+
+  /* status rule */
+  .status {
+    flex: 0 0 44px; display: flex; align-items: center; gap: 12px;
+    padding: 0 14px; border-bottom: 1px solid var(--rule);
+    background: var(--surface);
+  }
+  .brand { font-weight: 650; letter-spacing: .02em; }
+  .link { color: var(--accent); }
+  .status .title { color: var(--ink); }
+  .status .spacer { flex: 1; }
+  .status .needcount { color: var(--caution); font-variant-numeric: tabular-nums; }
+  .kbd {
+    font: 11px/16px var(--mono); color: var(--muted);
+    border: 1px solid var(--rule); border-radius: 4px; padding: 1px 5px;
+  }
+  .synthetic {
+    font: 10px/14px var(--mono); color: var(--quiet); text-transform: uppercase;
+    letter-spacing: .08em;
+  }
+
+  .workspace { flex: 1; min-height: 0; display: grid; grid-template-columns: 264px 1fr; }
+  .workspace.narrow-rail { grid-template-columns: 208px 1fr; }
+
+  /* NEEDS TRACK — a Gantt-style lane, not a floating card */
+  .needs {
+    border-right: 1px solid var(--rule); background: var(--surface);
+    display: flex; flex-direction: column; min-height: 0;
+  }
+  .needs-head {
+    padding: 14px 12px 8px; border-bottom: 1px solid var(--rule);
+  }
+  .needs-head h2 { margin: 0; font-size: 12px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .needs-head .sub { margin-top: 4px; color: var(--quiet); font: 11px/16px var(--mono); font-variant-numeric: tabular-nums; }
+  .needs-filter { padding: 8px 12px; border-bottom: 1px solid var(--rule); }
+  .needs-filter input, .toolbar input {
+    width: 100%; height: 32px; padding: 0 10px;
+    background: var(--canvas); border: 1px solid var(--rule); border-radius: 6px;
+    font-size: 12px;
+  }
+  .needs-filter input::placeholder, .toolbar input::placeholder { color: var(--quiet); }
+  .axis { padding: 8px 12px 2px; color: var(--quiet); font: 10px/14px var(--mono); display: flex; justify-content: space-between; }
+  .lanes { flex: 1; min-height: 0; overflow: auto; padding: 0 8px 12px; }
+  .lane { position: relative; padding: 8px 4px 10px; border-bottom: 1px solid var(--rule); min-height: 68px; }
+  .lane:hover { background: #1f1f23; }
+  .lane.selected { box-shadow: inset 2px 0 0 var(--accent); background: #1f1f23; }
+  .lane-top { display: flex; gap: 8px; align-items: baseline; }
+  .glyph { width: 10px; height: 10px; flex: 0 0 10px; border: 1.5px solid var(--danger); transform: rotate(45deg); margin-top: 5px; }
+  .glyph.caution { border-color: var(--caution); }
+  .lane .label { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lane .meta { margin-top: 2px; color: var(--quiet); font: 10px/15px var(--mono); }
+  .track { position: relative; height: 3px; margin: 10px 0 8px; background: var(--raised); border-radius: 2px; }
+  .mark { position: absolute; top: -3px; width: 9px; height: 9px; border: 1.5px solid var(--danger); background: var(--surface); transform: rotate(45deg); }
+  .mark.caution { border-color: var(--caution); }
+  .lane-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .mini {
+    min-height: 28px; padding: 3px 8px; border: 1px solid var(--rule);
+    background: var(--raised); border-radius: 5px; color: var(--muted); font-size: 11px;
+  }
+  .mini.primary { color: #09090b; background: var(--accent); border-color: var(--accent); font-weight: 650; }
+  .mini.danger { color: var(--danger); border-color: #5a2b2b; }
+  .raw { margin-top: 6px; font: 10px/15px var(--mono); color: var(--muted); white-space: pre-wrap; word-break: break-word; }
+
+  /* stage */
+  .stage { min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--canvas); }
+  .toolbar {
+    flex: 0 0 48px; display: flex; align-items: center; gap: 6px;
+    padding: 0 12px; border-bottom: 1px solid var(--rule); background: var(--surface);
+    overflow-x: auto;
+  }
+  .tab {
+    min-height: 32px; padding: 4px 10px; border: 1px solid var(--rule);
+    background: transparent; color: var(--quiet); border-radius: 6px;
+    font: 11px/16px var(--mono); white-space: nowrap;
+  }
+  .tab:hover { color: var(--ink); border-color: var(--quiet); }
+  .tab[aria-selected="true"] { color: var(--accent); border-color: var(--accent); }
+  .toolbar .filter { margin-left: auto; width: 180px; flex: 0 0 180px; }
+
+  .body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 0px; transition: grid-template-columns .16s ease-out; }
+  .body.with-slate { grid-template-columns: 1fr 300px; }
+  .canvas { min-width: 0; min-height: 0; position: relative; overflow: auto; padding: 18px; }
+  .view[hidden] { display: none; }
+
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--quiet); font: 10px/15px var(--mono); margin: 0 0 14px; }
+  .legend span b { color: var(--muted); font-weight: 400; }
+
+  /* constellation */
+  .graph-wrap { display: grid; place-items: center; min-height: 340px; }
+  svg { width: 100%; max-width: 860px; height: auto; }
+  .edge { stroke: var(--quiet); stroke-width: .6; opacity: .45; fill: none; }
+  .hub { fill: var(--surface); stroke: var(--ink); stroke-width: 1; }
+  .work { fill: var(--raised); stroke: var(--muted); stroke-width: 1; }
+  .need { fill: var(--surface); stroke: var(--danger); stroke-width: 1.4; }
+  .need.warn { stroke: var(--caution); }
+  .glabel { fill: var(--muted); font: 10px var(--mono); }
+
+  /* profiler lanes */
+  .profiler { min-width: 620px; }
+  .prow { display: grid; grid-template-columns: 140px 1fr; gap: 10px; align-items: center; height: 40px; border-bottom: 1px solid var(--rule); }
+  .pname { color: var(--muted); font: 11px/16px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ptrack { position: relative; height: 100%; }
+  .ptrack::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; border-top: 1px solid var(--rule); }
+  .tick { position: absolute; top: 11px; width: 2px; height: 18px; background: var(--muted); }
+  .tick.bad { background: var(--danger); }
+  .tick.warn { background: var(--caution); }
+  .ruler { display: grid; grid-template-columns: 140px 1fr; gap: 10px; color: var(--quiet); font: 10px/16px var(--mono); }
+  .ruler .scale { display: flex; justify-content: space-between; }
+
+  /* observation table */
+  table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  th { text-align: left; padding: 6px 8px; color: var(--quiet); font: 10px/16px var(--mono); text-transform: uppercase; letter-spacing: .08em; border-bottom: 1px solid var(--rule); }
+  td { padding: 8px; height: 72px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+  tr:hover td { background: #141417; }
+  tr.selected td { box-shadow: inset 2px 0 0 var(--accent); background: #141417; }
+  .c-time { width: 84px; color: var(--quiet); font: 11px/16px var(--mono); font-variant-numeric: tabular-nums; }
+  .c-kind { width: 104px; color: var(--muted); font: 11px/16px var(--mono); }
+  .c-label { font-size: 13px; line-height: 18px; }
+  .c-priv { width: 132px; font: 10px/16px var(--mono); color: var(--quiet); }
+  .tag { display: inline-block; padding: 0 5px; border: 1px solid var(--rule); border-radius: 3px; color: var(--muted); }
+  .tag.actor { color: var(--caution); border-color: #5a4616; }
+  .tag.commons { color: var(--ink); }
+  .tag.volatile { color: var(--quiet); }
+  .details {
+    display: inline-block; min-height: 28px; padding: 4px 8px; margin-top: 4px;
+    border: 1px solid var(--rule); background: var(--surface); border-radius: 5px;
+    color: var(--muted); font-size: 11px;
+  }
+  .details:hover { color: var(--accent); border-color: var(--accent); }
+  .rawline { margin-top: 4px; color: var(--quiet); font: 10px/15px var(--mono); word-break: break-word; }
+  .empty { padding: 40px 12px; color: var(--quiet); font: 12px/18px var(--mono); text-align: center; }
+
+  /* slate — a column, never an overlay */
+  .slate { border-left: 1px solid var(--rule); background: var(--surface); padding: 12px; overflow: auto; }
+  .slate[hidden] { display: none; }
+  .slate h3 { margin: 0 0 10px; font: 11px/16px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .slate dl { margin: 0; }
+  .slate dt { color: var(--quiet); font: 10px/16px var(--mono); margin-top: 10px; }
+  .slate dd { margin: 0; color: var(--ink); font-size: 12px; }
+
+  /* bottom bar */
+  .dock {
+    flex: 0 0 auto; min-height: 48px; display: flex; align-items: center; gap: 6px;
+    padding: 6px 12px; border-top: 1px solid var(--rule); background: var(--surface); flex-wrap: wrap;
+  }
+  .dock .sep { width: 1px; height: 22px; background: var(--rule); margin: 0 6px; }
+  .dock .tab { min-height: 34px; }
+  .dock .mode { margin-left: auto; }
+
+  @media (max-width: 1023px) {
+    .workspace, .workspace.narrow-rail { grid-template-columns: 208px 1fr; }
+    .toolbar .filter { width: 130px; flex-basis: 130px; }
+  }
+  @media (max-width: 759px) {
+    .workspace, .workspace.narrow-rail { grid-template-columns: 1fr; grid-template-rows: 132px 1fr; }
+    .needs { border-right: 0; border-bottom: 1px solid var(--rule); }
+    .needs-head { padding: 6px 10px 4px; }
+    .needs-filter { display: none; }
+    .axis { padding: 2px 10px; }
+    .lanes { display: flex; gap: 8px; overflow-x: auto; padding: 0 10px 6px; }
+    .lane { flex: 0 0 240px; min-height: 84px; border-bottom: 0; border-left: 1px solid var(--rule); }
+    .body.with-slate { grid-template-columns: 1fr; grid-template-rows: 1fr 180px; }
+    .slate { border-left: 0; border-top: 1px solid var(--rule); }
+    .dock .tab { font-size: 10px; padding: 3px 7px; }
+    .c-time, .c-priv { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="status">
+    <span class="brand">WORLD</span><span class="link">🔗</span>
+    <span class="title">realm world</span>
+    <span class="needcount">· 3 need you</span>
+    <span class="synthetic">reference · synthetic data</span>
+    <span class="spacer"></span>
+    <span class="kbd">hide ⌘K</span>
+  </header>
+
+  <div class="workspace" id="workspace">
+    <aside class="needs" aria-label="Needs track">
+      <div class="needs-head">
+        <h2>Needs track</h2>
+        <div class="sub">4 open · 3 failed · 1 permission</div>
+      </div>
+      <div class="needs-filter"><input id="needFilter" placeholder="Find a need" aria-label="Find a need"></div>
+      <div class="axis"><span>18:00</span><span>21:00</span><span>now</span></div>
+      <div class="lanes" id="lanes"></div>
+    </aside>
+
+    <div class="stage">
+      <div class="toolbar" id="toolbar">
+        <span id="lensTabs">
+          <button class="tab" data-lens="constellation" aria-selected="true">1 stars</button>
+          <button class="tab" data-lens="profiler">2 time</button>
+          <button class="tab" data-lens="causal">3 causes</button>
+          <button class="tab" data-lens="context">4 context</button>
+        </span>
+        <span id="facetTabs" hidden>
+          <button class="tab" data-facet="channels" aria-selected="true">channels</button>
+          <button class="tab" data-facet="memory">memory</button>
+          <button class="tab" data-facet="thinking">thinking</button>
+          <button class="tab" data-facet="assets">assets</button>
+        </span>
+        <input class="filter" id="rowFilter" placeholder="Filter records" aria-label="Filter records">
+      </div>
+
+      <div class="body" id="body">
+        <div class="canvas" id="canvas">
+          <div class="legend">
+            <span><b>○</b> actor</span><span><b>▮</b> work</span>
+            <span><b>◇</b> need</span><span><b>┊</b> thread</span>
+            <span><b>—</b> lifecycle ink only</span>
+          </div>
+
+          <section class="view" id="graphView">
+            <div class="graph-wrap">
+              <svg viewBox="0 0 840 380" role="img" aria-label="Constellation of actors and work">
+                <g class="edge">
+                  <line x1="120" y1="120" x2="330" y2="90"/>
+                  <line x1="120" y1="120" x2="330" y2="250"/>
+                  <line x1="120" y1="260" x2="330" y2="250"/>
+                  <line x1="330" y1="90" x2="560" y2="160"/>
+                  <line x1="330" y1="250" x2="560" y2="160"/>
+                  <line x1="330" y1="250" x2="560" y2="300"/>
+                </g>
+                <circle class="hub" cx="120" cy="120" r="13"/><text class="glabel" x="140" y="124">ecsaiguide</text>
+                <circle class="hub" cx="120" cy="260" r="13"/><text class="glabel" x="140" y="264">weaver</text>
+                <rect class="work" x="318" y="78" width="24" height="24"/><text class="glabel" x="350" y="94">repair build</text>
+                <rect class="work" x="318" y="238" width="24" height="24"/><text class="glabel" x="350" y="254">quota review</text>
+                <rect class="work" x="318" y="180" width="24" height="24" fill="#27272a"/><text class="glabel" x="350" y="196">cache lane</text>
+                <path class="need" d="M560 148 L572 160 L560 172 L548 160 Z"/><text class="glabel" x="582" y="164">coding_source_effect_missing</text>
+                <path class="need warn" d="M560 288 L572 300 L560 312 L548 300 Z"/><text class="glabel" x="582" y="304">provider_key_limit_exhausted</text>
+                <circle class="hub" cx="120" cy="190" r="9"/><text class="glabel" x="140" y="194">human</text>
+              </svg>
+            </div>
+          </section>
+
+          <section class="view profiler" id="profilerView" hidden>
+            <div class="ruler"><span>actor / lane</span><div class="scale"><span>18:00</span><span>19:00</span><span>20:00</span><span>21:00</span><span>now</span></div></div>
+            <div id="profiles"></div>
+          </section>
+
+          <section class="view" id="observeView" hidden>
+            <table><thead><tr>
+              <th class="c-time">time</th><th class="c-kind">kind</th>
+              <th>record</th><th class="c-priv">privacy</th>
+            </tr></thead><tbody id="records"></tbody></table>
+          </section>
+        </div>
+
+        <aside class="slate" id="slate" hidden><h3 id="slateTitle"></h3><dl id="slateBody"></dl></aside>
+      </div>
+    </div>
+  </div>
+
+  <footer class="dock" id="dock">
+    <button class="tab" data-slate="ledger">LEDGER</button>
+    <button class="tab" data-slate="budget">BUDGET</button>
+    <button class="tab" data-slate="view">VIEW</button>
+    <button class="tab" data-slate="time">TIME</button>
+    <span class="sep"></span>
+    <button class="tab mode" id="modeBtn">OBSERVE</button>
+  </footer>
+</div>
+
+<script>
+const needs = [
+  {t:'2026-11-28T20:14:13Z', label:'coding_source_effect_missing', actor:'zcode-participant-2cea…', sev:'failed', pos:72, verb:'Open work item', raw:'verdict:task-7e00409e7855ee054de0\nstate: failed\nsource: durable_task_results'},
+  {t:'2026-11-28T21:10:49Z', label:'provider_key_limit_exhausted', actor:'zcode-participant-bdf…', sev:'failed', pos:91, verb:'Review quota', raw:'verdict:task-bdf88f33617e22563a61\nprovider: openrouter_deepseek'},
+  {t:'2026-11-28T20:03:02Z', label:'allow one edit · ecsaiguide', actor:'ecsaiguide', sev:'permission', pos:62, verb:'Allow / Reject', raw:'permission:session-0895...\nkind: native write\nscoped: docs/archived_threads'},
+  {t:'2026-11-28T20:48:02Z', label:'requester_cancelled ×5', actor:'zcode-participant-6ae…', sev:'failed', pos:80, verb:'Inspect chain', raw:'verdict:requester_cancelled ×5\nfirst 20:48:01 · last 20:48:02'},
+];
+const profiler = [
+  {actor:'ecsaiguide', ticks:[[18,'ok'],[24,'ok'],[48,'ok'],[62,'warn'],[72,'bad'],[88,'ok']]},
+  {actor:'weaver', ticks:[[12,'ok'],[36,'bad'],[52,'ok'],[67,'ok'],[80,'bad']]},
+  {actor:'scout', ticks:[[20,'ok'],[44,'ok'],[59,'warn'],[74,'ok'],[92,'ok']]},
+];
+const rows = {
+  channels:[
+    {time:'20:04:10', kind:'channel', label:'lab · project · chat/channels', priv:'project', raw:'{channelId:"lab", threadId:"thread-…"}'},
+    {time:'05:22:15', kind:'channel', label:'workorder-1794201732320 · project', priv:'project', raw:'{channelId:"workorder-…"}'},
+    {time:'21:17:26', kind:'beat', label:'EcsaiGuide, summarize this channel', priv:'project', raw:'{threadId:"thread-0895…", attachments:[]}'},
+  ],
+  memory:[
+    {time:'—', kind:'memory-note', label:'my tool contract has no exec/shell — I cannot run `zsh -c` probes', priv:'actor', raw:'{actor:"scout", section:"memory/actor"}'},
+    {time:'—', kind:'memory-note', label:'Hook lane closed by steward (accepted, uncommitted)', priv:'actor', raw:'{actor:"scout", section:"memory/actor"}'},
+    {time:'—', kind:'memory-note', label:'I have learned that the actor lounge is a realm-sealed thread…', priv:'commons', raw:'{section:"memory/commons", attributions:2}'},
+  ],
+  thinking:[
+    {time:'20:03:02', kind:'narration', label:'thinking → generating → droppedEcho', priv:'volatile', raw:'{state:"droppedEcho", sampledPath:true, brain:"local:qwen3.5-0.8b"}'},
+    {time:'20:03:02', kind:'dispatch', label:'system 1172 chars · 13 turns · 1 round', priv:'volatile', raw:'{sampledPath:true, tools:[], rawChars:10}'},
+  ],
+  assets:[
+    {time:'19:41:02', kind:'image', label:'note image · 1 file · note-assets/', priv:'project', raw:'{assetId:"note-…", mime:"image/png"}'},
+    {time:'—', kind:'media', label:'conversation media · <worldHome>/assets/<threadId>/', priv:'project', raw:'{sha256_16:"…", kind:"media-v1"}'},
+  ],
+};
+
+let mode = 'graph', facet = 'channels', slate = null, selectedNeed = null, selectedRow = null;
+const $ = s => document.querySelector(s);
+const $$ = s => [...document.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+function clock(iso){
+  const d = new Date(iso);
+  return d.toISOString().slice(11,19);
+}
+function renderNeeds(q=''){
+  const term = q.trim().toLowerCase();
+  $('#lanes').innerHTML = needs.filter(n=>!term||n.label.toLowerCase().includes(term)||n.actor.toLowerCase().includes(term)).map((n,i)=>`
+    <article class="lane ${selectedNeed===i?'selected':''}" data-need="${i}" tabindex="0">
+      <div class="lane-top"><span class="glyph ${n.sev==='permission'?'caution':''}"></span><span class="label">${esc(n.label)}</span></div>
+      <div class="meta">${clock(n.t)} · ${esc(n.actor)} · ${n.sev}</div>
+      <div class="track"><span class="mark ${n.sev==='permission'?'caution':''}" style="left:${n.pos}%"></span></div>
+      <div class="lane-actions">
+        <button class="mini primary" data-verb="${i}">${esc(n.verb)}</button>
+        <button class="mini" data-detail="${i}">Details</button>
+      </div>
+      ${selectedNeed===i?`<div class="raw">${esc(n.raw)}</div>`:''}
+    </article>`).join('') || '<div class="empty">no needs match</div>';
+}
+function renderProfiler(){
+  $('#profiles').innerHTML = profiler.map(p=>`<div class="prow"><span class="pname">${esc(p.actor)}</span><div class="ptrack">${p.ticks.map(([x,k])=>`<span class="tick ${k==='bad'?'bad':k==='warn'?'warn':''}" style="left:${x}%"></span>`).join('')}</div></div>`).join('');
+}
+function renderRecords(q=''){
+  const term=q.trim().toLowerCase();
+  const list=(rows[facet]||[]).filter(r=>!term||r.label.toLowerCase().includes(term)||r.kind.toLowerCase().includes(term));
+  $('#records').innerHTML = list.map((r,i)=>`<tr data-row="${i}" class="${selectedRow===i?'selected':''}" tabindex="0">
+    <td class="c-time">${esc(r.time)}</td><td class="c-kind">${esc(r.kind)}</td>
+    <td class="c-label">${esc(r.label)}<br><button class="details" data-raw="${i}">${selectedRow===i?'hide Details':'Details'}</button>
+      ${selectedRow===i?`<div class="rawline">${esc(r.raw)}</div>`:''}</td>
+    <td class="c-priv"><span class="tag ${r.priv}">${r.priv}</span></td></tr>`).join('') || `<tr><td colspan="4"><div class="empty">no ${facet} records</div></td></tr>`;
+}
+function setMode(next){
+  mode=next;
+  $('#graphView').hidden = mode!=='graph';
+  $('#profilerView').hidden = true;
+  $('#observeView').hidden = mode!=='observe';
+  $('#lensTabs').hidden = mode==='observe';
+  $('#facetTabs').hidden = mode!=='observe';
+  $('#modeBtn').textContent = mode==='graph'?'OBSERVE':'WORK GRAPH';
+  if(mode==='graph'){ $$('[data-lens]').forEach(b=>b.setAttribute('aria-selected', String(b.dataset.lens==='constellation'))); }
+  if(mode==='observe'){ $$('[data-facet]').forEach(b=>b.setAttribute('aria-selected', String(b.dataset.facet===facet))); renderRecords($('#rowFilter').value); }
+}
+function setLens(lens){
+  mode='graph'; setMode('graph');
+  $$('[data-lens]').forEach(b=>b.setAttribute('aria-selected', String(b.dataset.lens===lens)));
+  $('#graphView').hidden = lens!=='constellation';
+  $('#profilerView').hidden = lens!=='profiler';
+  if(lens==='causal'||lens==='context'){
+    $('#graphView').hidden=false;
+    $('#graphView').querySelector('svg').style.opacity = lens==='context'?.45:1;
+  } else {
+    $('#graphView').querySelector('svg').style.opacity = 1;
+  }
+}
+function setSlate(name){
+  slate = slate===name ? null : name;
+  $$('[data-slate]').forEach(b=>b.setAttribute('aria-selected', String(b.dataset.slate===slate)));
+  $('#body').classList.toggle('with-slate', !!slate);
+  $('#slate').hidden = !slate;
+  if(slate){
+    $('#slateTitle').textContent = slate;
+    $('#slateBody').innerHTML = `<dt>source</dt><dd>${slate==='time'?'real event clocks only':slate==='view'?'filtered projection':'trace projection'}</dd>
+      <dt>state</dt><dd>view state · never project meaning</dd>
+      <dt>action</dt><dd>select a record to inspect it</dd>`;
+  }
+}
+$$('[data-lens]').forEach(b=>b.addEventListener('click',()=>setLens(b.dataset.lens)));
+$$('[data-facet]').forEach(b=>b.addEventListener('click',()=>{
+  facet=b.dataset.facet; selectedRow=null;
+  $$('[data-facet]').forEach(x=>x.setAttribute('aria-selected', String(x===b)));
+  renderRecords($('#rowFilter').value);
+}));
+$$('[data-slate]').forEach(b=>b.addEventListener('click',()=>setSlate(b.dataset.slate)));
+$('#modeBtn').addEventListener('click',()=>setMode(mode==='graph'?'observe':'graph'));
+$('#needFilter').addEventListener('input',e=>renderNeeds(e.target.value));
+$('#rowFilter').addEventListener('input',e=>renderRecords(e.target.value));
+$('#lanes').addEventListener('click',e=>{
+  const verb=e.target.closest('[data-verb]'), detail=e.target.closest('[data-detail]'), lane=e.target.closest('[data-need]');
+  if(verb){ verb.textContent='requested'; return; }
+  if(detail){ selectedNeed=Number(detail.dataset.detail); renderNeeds($('#needFilter').value); return; }
+  if(lane){ selectedNeed=Number(lane.dataset.need); renderNeeds($('#needFilter').value); }
+});
+$('#records').addEventListener('click',e=>{
+  const raw=e.target.closest('[data-raw]'), row=e.target.closest('[data-row]');
+  if(raw){ selectedRow=Number(raw.dataset.raw); renderRecords($('#rowFilter').value); return; }
+  if(row){ selectedRow=Number(row.dataset.row); renderRecords($('#rowFilter').value); }
+});
+document.addEventListener('keydown',e=>{
+  if(e.target.tagName==='INPUT') return;
+  if(e.key>='1'&&e.key<='4'){ setLens(['constellation','profiler','causal','context'][Number(e.key)-1]); }
+  if(e.key==='Escape'){ setSlate(slate); }
+});
+// Reference-only width probe: open with ?w=600 to inspect a breakpoint.
+const probeWidth = Number(new URLSearchParams(location.search).get('w'));
+if (probeWidth >= 320) {
+  document.querySelector('.app').style.width = probeWidth + 'px';
+  document.querySelector('.app').style.margin = '0 auto';
+}
+renderNeeds(); renderProfiler(); renderRecords(); setMode('graph');
+</script>
+</body>
+</html>

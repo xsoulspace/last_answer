@@ -105,8 +105,19 @@
   .more{padding:6px 10px;font:10px var(--mono);color:var(--quiet)}
 
   /* graph */
+  .graphbar{flex:none;display:flex;align-items:center;gap:4px;padding:5px 8px;border-bottom:1px solid var(--rule);flex-wrap:wrap}
+  .graphbar>span{font:12px var(--mono);color:var(--quiet);margin-right:2px}
+  .graphbar button{height:22px;flex:none;padding:0 7px;border:1px solid var(--rule);border-radius:5px;background:transparent;color:var(--quiet);font:12px var(--mono)}
+  .graphbar button:hover{color:var(--ink);background:var(--raised)}
+  .graphbar button[aria-pressed="true"]{color:var(--mint);border-color:#2f6c5c;background:var(--raised)}
+  .graphbar select,.graphbar input[type=range]{flex:none;height:22px;background:var(--bg);border:1px solid var(--rule);border-radius:5px;color:var(--muted);font:12px var(--mono)}
+  .graphbar input[type=range]{width:74px;accent-color:var(--mint)}
   svg.diagram{width:100%;height:100%;display:block;cursor:grab} svg.diagram.dragging{cursor:grabbing}
-  .edge{stroke:#33414f;stroke-width:.8;fill:none} .edge.addressed{stroke:#7a6330} .edge.member{stroke:#2b5a55}
+  .edge{stroke:#4f8f86;stroke-width:1.15;fill:none}
+  .edgelegend{flex:none;display:flex;flex-wrap:wrap;gap:10px;padding:5px 9px;border-bottom:1px solid var(--rule);font:12px var(--mono);color:var(--quiet)}
+  .edgelegend i{display:inline-block;width:12px;height:2px;margin-right:5px;vertical-align:3px}
+  .edge.addressed{stroke:#c39a46} .edge.authored{stroke:#4f8f86} .edge.thread{stroke:#8276ad}
+  .edge.task{stroke:#a58750} .edge.sameActor{stroke:#6a9dc2} .edge.time{stroke:#63b0a4;stroke-dasharray:3 3}
   .gnode{cursor:pointer} .gnode circle{fill:var(--panel);stroke:#7f8fa1;stroke-width:1}
   .gnode.sel circle{stroke:var(--mint);stroke-width:2.5;fill:#17332d}
   .gnode text{font:10px var(--mono);fill:#93a2b3;text-anchor:middle;pointer-events:none}
@@ -439,7 +450,7 @@ const VIEW_NAMES = {pipeline:'How work flows',inbox:'Needs you',graph:'Connectio
 const VIEW_HELP = {
   pipeline:{what:'One story: work is asked, picked up, runs, returns an outcome, and is remembered.',why:'To understand the whole world before knowing any harness words.',click:'Click a stage to open the matching view.'},
   inbox:{what:'Jobs and moments that need attention, computed from real fields.',why:'To decide what deserves you next.',click:'Click a row to make it the subject.'},
-  graph:{what:'The subject and everything connected to it by real ids.',why:'To see who asked, who was addressed and what belongs together.',click:'Click a node to follow that connection.'},
+  graph:{what:'Actors and moments as vertices. Lines are built from real ids and real clocks — you choose which rules make a connection.',why:'To follow participation, conversation or time without guessing.',click:'Toggle a rule, set the time window, change projection, then click a node.'},
   timeline:{what:'Real moments laid out on their actual UTC clocks.',why:'To see order and gaps without guessing.',click:'Click a mark to inspect that moment.'},
   text:{what:'The words themselves, in order, with every id made clickable.',why:'To read and quote what was actually said.',click:'Click a chip to jump to that object.'},
   board:{what:'Work grouped by its real state.',why:'To see what is waiting, picked up or finished.',click:'Click a card to inspect the job.'},
@@ -450,7 +461,8 @@ const VIEW_HELP = {
 const state = {
   subject:null, view:'pipeline', layout:'single', paneViews:{single:'pipeline',left:'graph',right:'text',bottom:'timeline'},
   cut:{time:1, facets:new Set(FACETS), query:''}, tab:'detail',
-  history:[], hi:-1, playing:false, palette:false, paletteIdx:0, paletteResults:[], named:[], booting:true
+  history:[], hi:-1, playing:false, palette:false, paletteIdx:0, paletteResults:[], named:[], booting:true,
+  graph:{types:new Set(['authored','addressed','thread','task']), windowHours:1, projection:'radial'}
 };
 try { state.named = JSON.parse(localStorage.getItem('la.workbench.views') || '[]'); } catch {}
 function saveNamed(){ try { localStorage.setItem('la.workbench.views', JSON.stringify(state.named)); } catch {} }
@@ -525,7 +537,7 @@ const chip = (id,label) => `<button class="chip" data-subject="${esc(id)}">${gly
 /* ---------- views ---------- */
 const VIEWS = {};
 function syncFacetButtons(){ $$('#workspace [data-facet]').forEach(b=>b.setAttribute('aria-pressed',String(state.cut.facets.has(b.dataset.facet)))); }
-function openStage(x){ state.cut.facets = new Set(x.facets); syncFacetButtons(); setView(x.view); }
+function openStage(x){ state.cut.facets = new Set(x.facets); state.subject = null; syncFacetButtons(); renderChrome(); setView(x.view); }
 
 VIEWS.pipeline = s => {
   const all = cutRecords();
@@ -568,31 +580,119 @@ function rowHTML(r, why){
   return `<div class="row" data-subject="${esc(r.id)}" tabindex="0" role="button" title="harness: ${esc(r.scope)} · ${esc(r.kind)}" aria-current="${state.subject?.id===r.id}">${stateChip({kind:r.kind,scope:r.scope,record:r})}<span class="glyph" style="background:${FCOL[facetOf(r)]}"></span><div class="main"><div class="label">${esc(r.label)}</div><div class="meta">${esc(v)} · ${esc(humanKind(r.kind))} · ${esc(actorOf(r)||'world')} · ${esc(humanPrivacy(r.privacy))}${why?` · ${esc(why)}`:''}</div></div><span class="time">${t?stamp(t):'—'}</span></div>`;
 }
 
+const EDGE_RULES = [
+  ['authored','picked up','actor → moment'],
+  ['addressed','sent to','moment → actor'],
+  ['thread','conversation','moment → conversation'],
+  ['task','job','moment → job'],
+  ['sameActor','same person','moment ↔ moment'],
+  ['time','close in time','moment ↔ moment']
+];
+const RULE_NAME = {authored:'picked up',addressed:'sent to',thread:'conversation',task:'job',sameActor:'same person',time:'close in time'};
+const ECOL = {authored:'#4f8f86',addressed:'#c39a46',thread:'#8276ad',task:'#a58750',sameActor:'#6a9dc2',time:'#63b0a4'};
+
+/* One graph read path. Vertices are the closed set of endpoints of the chosen
+   rules, so both projections consume exactly the same model. */
+function graphQuery(){
+  const g=state.graph;
+  const beats=cutRecords();
+  const vertexIds=new Set(), vertices=[];
+  const ensure=id=>{ if(!id||vertexIds.has(id))return; const n=getNode(id); if(!n)return; vertexIds.add(id); vertices.push(n); };
+  for(const id of [...new Set(beats.map(r=>r.actorId).filter(Boolean))]) ensure('actor:'+id);
+  for(const r of beats) ensure(r.id);
+  if(g.types.has('thread')) for(const r of beats) ensure('thread:'+field(r,'threadId'));
+  if(g.types.has('task')) for(const r of beats) ensure('task:'+field(r,'taskId'));
+  const edges=[];
+  const add=(a,b,type,label)=>{
+    if(!a||!b||a===b) return;
+    ensure(a); ensure(b);
+    if(!vertexIds.has(a)||!vertexIds.has(b)) return;
+    edges.push({from:a,to:b,type,label});
+  };
+  for(const r of beats){
+    if(g.types.has('authored') && r.actorId) add('actor:'+r.actorId, r.id, 'authored', 'picked up');
+    const to=field(r,'addressedTo');
+    if(g.types.has('addressed')) for(const x of (Array.isArray(to)?to:(typeof to==='string'?[to]:[]))) add(r.id, 'actor:'+String(x), 'addressed', 'sent to');
+    const tid=field(r,'threadId'); if(g.types.has('thread') && tid) add(r.id, 'thread:'+tid, 'thread', 'conversation');
+    const kid=field(r,'taskId'); if(g.types.has('task') && kid) add(r.id, 'task:'+kid, 'task', 'job');
+  }
+  const sorted=beats.filter(r=>timeOf(r)!==null).sort((a,b)=>timeOf(a)-timeOf(b));
+  const win=g.windowHours*3600000;
+  if(g.types.has('time')){
+    // nearest few beats in time, not an all-pairs clique: connectivity is a
+    // property of the window, not of sort order or a global edge cap.
+    for(let i=0;i<sorted.length;i++){
+      let made=0;
+      for(let j=i+1;j<sorted.length && made<3;j++){
+        const dt=timeOf(sorted[j])-timeOf(sorted[i]);
+        if(dt>win) break;
+        add(sorted[i].id, sorted[j].id, 'time', Math.round(dt/60000)+'m later');
+        made++;
+      }
+    }
+  }
+  if(g.types.has('sameActor')){
+    const last=new Map();
+    for(const r of sorted){
+      const a=r.actorId; if(!a) continue;
+      if(last.has(a)) add(last.get(a), r.id, 'sameActor', 'same person');
+      last.set(a,r.id);
+    }
+  }
+  const connected=new Set();
+  for(const e of edges){ connected.add(e.from); connected.add(e.to); }
+  return {vertices,edges,isolated:vertices.filter(v=>!connected.has(v.id)).length};
+}
 VIEWS.graph = s => {
-  const sub = state.subject;
-  if (!sub){ s.innerHTML='<div class="empty"><b>No subject</b>Resolve an object to see its neighbourhood.</div>'; return 0; }
-  const near = neighbours(sub.id).slice(0,56);
-  const farAll = [];
-  for (const a of near) for (const b of neighbours(a.id)) if (b.id!==sub.id && !near.some(n=>n.id===b.id) && !farAll.some(n=>n.id===b.id)) farAll.push(b);
-  const far = farAll.slice(0,40);
-  const ns = [{n:sub,deep:0}, ...near.map(n=>({n:getNode(n.id),deep:1})), ...far.map(n=>({n:getNode(n.id),deep:2})).filter(x=>x.n)];
-  const pos = new Map(); ns.forEach((x,i)=>{
-    const a = (i/Math.max(1,ns.length-1))*Math.PI*2 + hash(sub.id)*6;
-    const rad = x.deep===0?0:x.deep===1?150:265;
-    pos.set(x.n.id,{x:Math.cos(a)*rad, y:Math.sin(a)*rad*.72});
-  });
-  const edges = ns.slice(1).map(x=>{
-    const p=pos.get(x.n.id); const type = near.find(n=>n.id===x.n.id)?.type || 'related';
-    return `<line class="edge ${type}" x1="0" y1="0" x2="${p.x}" y2="${p.y}"/>`;
+  const g=state.graph;
+  const {vertices,edges,isolated}=graphQuery();
+  const adj=new Map();
+  for(const e of edges){
+    if(!adj.has(e.from)) adj.set(e.from,[]); if(!adj.has(e.to)) adj.set(e.to,[]);
+    adj.get(e.from).push({id:e.to,type:e.type}); adj.get(e.to).push({id:e.from,type:e.type});
+  }
+  const degree=id=>(adj.get(id)||[]).length;
+  const center = state.subject && vertices.some(n=>n.id===state.subject.id) ? state.subject.id
+    : [...vertices].sort((a,b)=>degree(b.id)-degree(a.id))[0]?.id || vertices[0]?.id;
+  let show=[];
+  if(g.projection==='radial' && center){
+    const seen=new Set([center]); let frontier=[center];
+    for(let d=0;d<2;d++){
+      const next=[];
+      for(const id of frontier) for(const x of (adj.get(id)||[])) if(!seen.has(x.id) && show.length+next.length<70){ seen.add(x.id); next.push(x.id); }
+      frontier=next; show.push(...next);
+    }
+    show.unshift(center);
+  } else show=vertices.map(n=>n.id);
+  const shown=show.map(id=>getNode(id)||vertices.find(n=>n.id===id)).filter(Boolean);
+  const pos=new Map();
+  if(g.projection==='radial'){
+    shown.forEach((n,i)=>{ const a=(i/Math.max(1,shown.length-1))*Math.PI*2+hash(n.id)*6; const rad=i===0?0:i<25?150:255; pos.set(n.id,{x:Math.cos(a)*rad,y:Math.sin(a)*rad*.72}); });
+  } else {
+    const ts=shown.filter(n=>n.record&&timeOf(n.record)!==null).map(n=>timeOf(n.record));
+    const lo=Math.min(...ts,t0), hi=Math.max(...ts,t1);
+    shown.forEach(n=>{ const t=n.record?timeOf(n.record):null; const x=t?((t-lo)/(hi-lo||1))*640-320:(hash(n.id)*620-310); const lane=FACETS.indexOf(n.facet); pos.set(n.id,{x,y:(lane-2)*68+(hash(n.id+'y')-.5)*18}); });
+  }
+  const shownIds=new Set(shown.map(n=>n.id));
+  const shownConnected=new Set();
+  for(const e of edges) if(shownIds.has(e.from)&&shownIds.has(e.to)){ shownConnected.add(e.from); shownConnected.add(e.to); }
+  const shownIsolated=shown.filter(n=>!shownConnected.has(n.id)).length;
+  const visibleEdges=edges.filter(e=>pos.has(e.from)&&pos.has(e.to)).slice(0,700);
+  const edgeHTML=visibleEdges.map(e=>{ const a=pos.get(e.from),b=pos.get(e.to); return `<line class="edge ${e.type}" style="stroke:${ECOL[e.type]||'#4f8f86'}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" opacity=".85"><title>${esc(RULE_NAME[e.type]||e.type)} · ${esc(e.label)}</title></line>`; }).join('');
+  const shapes=shown.map((n,i)=>{
+    const p=pos.get(n.id), r=n.id===center?10:(n.kind==='actor'?6:4);
+    const worth = i===0 || n.id===state.subject?.id;
+    const label=worth?short(n.label, i===0?16:9):'';
+    return `<g class="gnode ${n.id===center?'gcenter sel':''}" data-subject="${esc(n.id)}" tabindex="0" role="button" aria-label="${esc(n.label)}"><title>${esc(n.label)}</title><circle cx="${p.x}" cy="${p.y}" r="${r}" stroke="${FCOL[n.facet]}"/>${label?`<text x="${p.x}" y="${p.y+r+12}">${esc(label)}</text>`:''}</g>`;
   }).join('');
-  const shapes = ns.map(x=>{
-    const p=pos.get(x.n.id), n=x.n, r=x.deep===0?11:x.deep===1?6:4;
-    const label = x.deep===0 ? short(n.label,18) : x.deep===1 && i<13 ? short(n.label,9) : '';
-    return `<g class="gnode ${x.deep===0?'gcenter sel':''}" data-subject="${esc(n.id)}" tabindex="0" role="button" aria-label="${esc(n.label)}"><title>${esc(n.label)}</title><circle cx="${p.x}" cy="${p.y}" r="${r}" stroke="${FCOL[n.facet]}"/>${label?`<text x="${p.x}" y="${p.y+r+12}">${esc(label)}</text>`:''}</g>`;
-  }).join('');
-  s.innerHTML = `<div class="vhead"><b>${esc(short(sub.label,42))}</b><span class="grow"></span><span>${near.length} direct · ${far.length} second hop</span></div><svg class="diagram" viewBox="-340 -245 680 490"><g id="gzoom"><circle cx="0" cy="0" r="160" fill="none" stroke="#1e2a37" stroke-dasharray="2 6"/><circle cx="0" cy="0" r="275" fill="none" stroke="#17212b" stroke-dasharray="2 8"/>${edges}${shapes}</g></svg>`;
+  const bar=`<div class="graphbar"><span>Connect by</span>${EDGE_RULES.map(([k,l])=>`<button data-edge="${k}" aria-pressed="${g.types.has(k)}">${l}</button>`).join('')}<span>Window</span><input type="range" min="1" max="24" value="${g.windowHours}" data-window aria-label="Time connection window in hours"><span>Projection</span><select data-proj aria-label="Graph projection"><option value="radial" ${g.projection==='radial'?'selected':''}>Radial</option><option value="lanes" ${g.projection==='lanes'?'selected':''}>Time lanes</option></select></div>`;
+  const legend=`<div class="edgelegend">${EDGE_RULES.filter(([k])=>g.types.has(k)).map(([k,l])=>`<span><i style="background:${ECOL[k]}"></i>${l}</span>`).join('')}</div>`;
+  s.innerHTML=`<div class="vhead"><b>${esc(center?short(getNode(center)?.label||center,36):'Connected world')}</b><span class="grow"></span><span>${shown.length} objects · ${visibleEdges.length} connections · ${shownIsolated} isolated</span></div>${bar}${legend}<svg class="diagram" viewBox="-360 -260 720 520"><g id="gzoom">${edgeHTML}${shapes}</g></svg>`;
   bindDiagram(s.querySelector('svg'));
-  return ns.length;
+  s.querySelectorAll('[data-edge]').forEach(b=>b.onclick=()=>{ const k=b.dataset.edge; if(g.types.has(k)) g.types.delete(k); else g.types.add(k); VIEWS.graph(s); const n=s.querySelector(`[data-edge="${k}"]`); if(n) n.focus(); });
+  const wi=s.querySelector('[data-window]'); if(wi) wi.oninput=()=>{ g.windowHours=Number(wi.value); VIEWS.graph(s); const n=s.querySelector('[data-window]'); if(n) n.focus(); };
+  const pr=s.querySelector('[data-proj]'); if(pr) pr.onchange=()=>{ g.projection=pr.value; VIEWS.graph(s); const n=s.querySelector('[data-proj]'); if(n) n.focus(); };
+  return shown.length;
 };
 function bindDiagram(svg){
   let drag=null, k=1, tx=0, ty=0;

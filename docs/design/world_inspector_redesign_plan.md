@@ -8,6 +8,11 @@ implementation is `world_inspector_redesign_reference.html` in this folder; it
 is fed by a **real** `ecsai --observe` snapshot and is the visual contract the
 Flutter rewrite must match.
 
+The reference is a self-contained WebGL document (~900 KB): the real snapshot,
+Three.js core and module, and the prototype code are inlined, so it opens from
+disk with no server and no network. It is not a mockup of the controls — every
+control changes the scene.
+
 ## 1. Sources and decisions already made
 
 The visual direction comes from Codex thread `01a13198-1fbd-7230-b4c5-a21099f43a6f`
@@ -53,6 +58,36 @@ Accepted principles from that thread:
   modes: covered click targets, clicks lost during playback, fake "history"
   lines between consecutive events. Our fix must never reintroduce them.
 
+### 2.1 Reference revision (2026-11-29, second pass)
+
+The first HTML reference was a static SVG whose rail, timeline, depth and slice
+controls changed labels but not the scene. It has been replaced by a real WebGL
+scene. What the reference now proves, in the browser, with the real snapshot:
+
+- **Real 3D**: orbit by drag, pan by shift-drag, dolly by wheel; a survey grid of
+  19 regions, 96 actors and 253 observed records at deterministic positions.
+- **Working projections**: World, Actors, Context cut, Workflow, Memory, Tools
+  and Regions each change which objects and edge types are visible.
+- **Working time**: the scrubber and playback filter records by their real
+  timestamps and update the visible count. Ticks and clock share one UTC basis.
+- **Working space controls**: depth slider changes the real Y spread; slice
+  flattens to a planar grid view; LOD changes world → neighbourhood → beat.
+- **Working inspection**: screen-space picking with a chooser for dense overlap;
+  object list, Details and Raw tabs; exact-id jumps from detail fields; search
+  that highlights matches; panel open/close; keyboard shortcuts.
+- **Honest edges**: only actor authorship and `addressedTo` relations, drawn
+  from real ids and split into two edge types; no invented replies or clocks.
+- **Responsive**: verified at 1440, 539 and 375 px with no overlapping chrome.
+  The design detector reports zero findings.
+- **Finish pass**: an independent review found and fixed playback toggling on
+  "jump to newest", dead array-valued id jumps, an invisible default grid, two
+  contrast failures, desynced search inputs, a misleading count label and
+  incomplete tab semantics. Recaptured and rechecked after the fixes.
+
+What it deliberately does **not** yet implement: indexed million-beat
+neighbourhoods, editable context-cut tracks, the development mod, or mod
+authoring. Those stay phases 2–4.
+
 ## 3. Target architecture
 
 ### 3.1 One derived world scene (authority stays in the harness)
@@ -96,14 +131,16 @@ No translucent glass surface may sit above a tappable row.
 
 ## 4. Phases
 
-### Phase 0 — freeze the reference (done in this round)
-- HTML reference with a real `ecsai --observe` snapshot; verify pan/zoom,
-  flatten, chooser, panel, raw details, playback.
+### Phase 0 — freeze the reference (done)
+- HTML reference with a real `ecsai --observe` snapshot; real WebGL scene,
+  working orbit/pan/dolly, depth, slice, LOD, projections, chooser, panel,
+  raw details, search and playback. Rebuilt after the first version's controls
+  proved cosmetic.
 - Record this plan. No Flutter changes yet.
 
-**Acceptance:** the reference opens without a server, shows real counts
-(84 actors / 253 records / 19 scopes in the captured snapshot), and every
-visible control responds.
+**Acceptance:** the reference opens from disk with no server, shows real counts
+(96 actors / 253 records / 19 regions in the captured snapshot), every visible
+control responds, and the design detector reports zero findings.
 
 ### Phase 1 — remove the old inspector shell
 - Delete `world_inspector_pane.dart`, `app.dart` projection overlays and the
@@ -169,11 +206,12 @@ change; a proposed mod effect is marked "not verified" until a check runs.
 | HTML reference | Flutter target |
 |---|---|
 | `#snapshot` JSON | `WorldObservation` + `SceneGraphModel` |
-| SVG scopes/actors/beats | `CustomPainter` scene layer over `InteractiveViewer` |
-| depth slider / flatten | scene camera + planar slice provider |
-| events panel + raw | `ObservationFacetView` Details drawer |
-| timeline scrubber | timeline mod transport |
-| rail modes | mod registry |
-| chooser | indexed hit-test + exact-id route |
+| Three.js scene, orbit/pan/dolly | Flutter 3D scene layer (camera + input provider) |
+| scope rings / actor and beat meshes | `CustomPainter` scene layer, LOD-aware |
+| depth slider / slice | scene camera + planar slice provider |
+| object / Details / Raw panel | `ObservationFacetView` Details drawer |
+| timeline scrubber + playback | timeline mod transport |
+| rail projections | mod registry |
+| screen-space chooser | indexed hit-test + exact-id route |
 
 The HTML is a visual and interaction contract, not shipped product code.

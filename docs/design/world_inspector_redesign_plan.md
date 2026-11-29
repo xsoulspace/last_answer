@@ -3,15 +3,16 @@
 Status: proposed, 2026-11-29. Product mode: **Operate** (a tool for understanding
 and acting on a world), with a game-like spatial representation.
 
-This plan replaces the current inspector, not polishes it. The reference
-implementation is `world_inspector_redesign_reference.html` in this folder; it
-is fed by a **real** `ecsai --observe` snapshot and is the visual contract the
-Flutter rewrite must match.
+This plan replaces the current inspector, not polishes it. The **primary**
+reference is `world_inspector_workbench_reference.html` in this folder — a
+subject-first workbench with eight interchangeable views. The earlier
+`world_inspector_redesign_reference.html` remains as the detailed contract for
+the **World** spatial view inside that workbench. Both are fed by the same
+**real** `ecsai --observe` snapshot.
 
-The reference is a self-contained WebGL document (~900 KB): the real snapshot,
-Three.js core and module, and the prototype code are inlined, so it opens from
-disk with no server and no network. It is not a mockup of the controls — every
-control changes the scene.
+Both references are self-contained (~900 KB): the real snapshot, Three.js core
+and module, and prototype code are inlined, so they open from disk with no
+server and no network. Controls are not mockups — each changes actual state.
 
 ## 1. Sources and decisions already made
 
@@ -87,6 +88,35 @@ scene. What the reference now proves, in the browser, with the real snapshot:
 What it deliberately does **not** yet implement: indexed million-beat
 neighbourhoods, editable context-cut tracks, the development mod, or mod
 authoring. Those stay phases 2–4.
+
+### 2.2 Subject-first workbench (2026-11-29, third pass)
+
+The spatial reference proved the scene but not the job. A map answers "where is
+it?"; it does not answer "what is it, why does it matter, what do I do next?".
+The primary reference is therefore now a **subject-first workbench**. The agent's
+chosen interaction model: one persistent subject, eight interpretations, and a
+target of two interactions from wanting an object to acting on it.
+
+- **Subject persistence**: selecting any object sets the subject; switching view,
+  splitting panes, scrubbing time or applying a named view never loses it.
+- **Eight views**: Needs attention (computed from real fields), Graph (typed
+  neighbourhood), Timeline (clickable real-time marks), Text log (inline object
+  chips), Board (real states), Table (sortable real fields), World (the spatial
+  scene with a subject beacon), Context cut (perception, not location).
+- **Five facets**: Actors / Conversation / Work / Memory / System replace the 19
+  harness sections in chrome; the raw section stays visible in Details.
+- **Command palette (⌘K)**: resolves exact id, label, `facet:` and `kind:`
+  filters; ↵ opens, ⌥G/⌥T/⌥W open into graph/text/world.
+- **Addressable identifiers**: ids in Details and the Text log are chips; rows,
+  cards, marks and graph nodes are keyboard-reachable objects. Hover or focus
+  states why an object is present, with its relation, time and privacy.
+- **Lens (F)**: one action opens graph + text + timeline + inspector on the same
+  subject. Named views persist locally in the prototype and are labelled as such.
+- **Honest actions**: Edit and Dispatch are visibly disabled with `world_act not
+  armed`; no fabricated writes. Time, clocks, ids and relations come only from
+  the snapshot.
+- Verified at 1440 / 1024 / 375 px, inspector starts hidden on narrow screens,
+  zero console errors, and `impeccable detect` reports zero findings.
 
 ## 3. Target architecture
 
@@ -206,12 +236,15 @@ change; a proposed mod effect is marked "not verified" until a check runs.
 | HTML reference | Flutter target |
 |---|---|
 | `#snapshot` JSON | `WorldObservation` + `SceneGraphModel` |
+| subject + view + cut state | workspace/session state, survives projection switches |
+| command palette (⌘K) | global resolve command, exact-id route |
+| universal chips + explain-on-hover | widget keys as agent/UI contract, attribution affordance |
+| eight views (inbox/graph/timeline/text/board/table/world/context) | view registry over one read model |
+| Lens split layout | multi-pane workspace with bound subject |
+| named views | saved view configs (local in prototype) |
 | Three.js scene, orbit/pan/dolly | Flutter 3D scene layer (camera + input provider) |
-| scope rings / actor and beat meshes | `CustomPainter` scene layer, LOD-aware |
-| depth slider / slice | scene camera + planar slice provider |
-| object / Details / Raw panel | `ObservationFacetView` Details drawer |
+| object / Details / Relations / Raw inspector | `ObservationFacetView` + provenance drawer |
 | timeline scrubber + playback | timeline mod transport |
-| rail projections | mod registry |
-| screen-space chooser | indexed hit-test + exact-id route |
+| disabled Edit / Dispatch | deny-by-default `world_act` presentation |
 
 The HTML is a visual and interaction contract, not shipped product code.

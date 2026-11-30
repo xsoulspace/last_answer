@@ -18,14 +18,14 @@ commands_or_sources:
   - "docs/evidence/current-status.mdx: two-device verdict round-trip and real AFM session remain non-claims"
   - "PRODUCT.md, docs/NORTH_STAR.mdx: maturity varies by capability; intent is not completion"
 result: the scoped everyday-usage candidate is established on a green full suite and clean static analysis; release readiness still excludes the named high-risk capabilities below
-limitations: git-offline/note-asset writes are atomic with flush+rename but Dart has no public fsync; no-data-loss on real aged data is not proven; the free-cast retained task ran but failed actor_stopped (no completed task on that cast); the free cast is WIRED into agent docs and proven by unit tests but no live document turn was observed on it after wiring; scoped rules are WIRED into the ACP gate but the rule store is not yet persisted and the consent UI does not write rulings back; 95 of 102 path refs are sibling ../ repos with no commit pinning; macOS App Sandbox disabled; local qwen3.5 0.8B cannot serve the structured task protocol; the public tunnel is live on the opentunnel hostname but xsoulspace.dev still points at GitHub Pages
+limitations: git-offline/note-asset writes are atomic with flush+rename but Dart has no public fsync; no-data-loss on real aged data is not proven; one bounded retained task (task-390b29e40306fd1020ab) COMPLETED on the free cast in ~6 min with a same-project structural check — a single success, not a reliability proof; the free cast is WIRED into agent docs and proven by unit tests but no live document turn was observed on it after wiring; scoped rules are WIRED into the ACP gate but the rule store is not yet persisted and the consent UI does not write rulings back; 95 of 102 path refs are sibling ../ repos with no commit pinning; macOS App Sandbox disabled; local qwen3.5 0.8B cannot serve the structured task protocol; the public tunnel is live on the opentunnel hostname but xsoulspace.dev still points at GitHub Pages
 non_claims:
   - C0-C6 consumer acceptance gates
   - cross-device mesh/console completion and a two-device verdict round-trip on real apps
   - reliability of on-device local models for structured agent tasks
   - a real AFM session
   - operator-console path (R9) and external ACP client operating Last Answer
-  - a retained task COMPLETED inside the executor loop on the free cast (it failed actor_stopped)
+  - free-cast reliability for long or multi-step tasks (one bounded task succeeded)
   - a live agent-doc turn observed on the free cast after wiring (unit tests only)
   - per-action pre-approval/veto ruled from the consent UI into the scoped store (the gate reads rules; the UI does not yet write them)
   - no-data-loss on real aged data (atomicity is implemented, not aged-data proven)

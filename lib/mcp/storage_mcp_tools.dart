@@ -445,7 +445,8 @@ Set<AgentCallEntry> storageMcpEntries() => {
     definition: MCPToolDefinition(
       name: 'storage_backup',
       description:
-          'Replicate the full app data payload. Without "backend", writes '
+          'Replicate the full app data payload (DbSaveModel rows, note-asset '
+          'FILES and the user settings allowlist). Without "backend", writes '
           'a copy to every enabled replication target; with "backend", '
           'only to that one. Uses the live app data unless an explicit '
           '"payload" JSON string is given.',
@@ -487,9 +488,10 @@ Set<AgentCallEntry> storageMcpEntries() => {
     definition: MCPToolDefinition(
       name: 'storage_restore',
       description:
-          'Restore app data from a storage backend copy. Set "apply" to '
-          '"false" to only read and return the stored payload without '
-          'touching the local database.',
+          'Restore app data from a storage backend copy: the rows, then '
+          'the note-asset files and settings when the payload is a full '
+          'envelope. Set "apply" to "false" to only read and return the '
+          'stored payload without touching the local database.',
       inputSchema: ObjectSchema.fromMap(_optionalBackendSchema()),
     ),
   ),

@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:lastanswer/common_imports.dart';
+import 'package:lastanswer/ui_settings/features/storage_backends_state.dart'
+    show FullBackupAsset, StorageBackendsNotifier;
 import 'package:path_provider/path_provider.dart';
 import 'package:xsoulspace_agentic_harness/xsoulspace_agentic_harness.dart'
     show assetMimeFromPath, sniffAssetMedia;
@@ -16,7 +18,13 @@ import 'package:xsoulspace_agentic_harness/xsoulspace_agentic_harness.dart'
 /// `note-assets/` containment guard, so a hand-edited backup row or a
 /// crafted zip cannot escape the documents root.
 final class NoteAssetStore {
-  NoteAssetStore({required this._documentsRoot});
+  NoteAssetStore({required this._documentsRoot}) {
+    // A store bound to a real documents root is also the asset lane of a
+    // full-device backup (the JSON payload's `assets` array). Register the
+    // seams once; a test may replace them before construction.
+    StorageBackendsNotifier.fullBackupAssetCollector ??= _collectFullAssets;
+    StorageBackendsNotifier.fullBackupAssetRestorer ??= _restoreFullAssets;
+  }
 
   static NoteAssetStore? _instance;
 
@@ -110,7 +118,7 @@ final class NoteAssetStore {
     final dir = noteDir(noteId);
     if (!dir.existsSync()) dir.createSync(recursive: true);
     final file = File('${dir.path}/$assetId.$ext');
-    await file.writeAsBytes(asBytes, flush: true);
+    await writeAtomically(file, asBytes);
     return NoteAssetModel(
       id: assetId,
       path: '$relativeRoot/${noteId.value}/$assetId.$ext',
@@ -142,8 +150,8 @@ final class NoteAssetStore {
   /// the containment guard are skipped too.
   Future<List<BackupAssetFile>> collectForBackup(
     final List<ProjectModel> projects,
-  ) async {
-    final files = <BackupAssetFile>[];
+  ) {
+    final paths = <String>[];
     for (final project in projects) {
       final note = project.mapOrNull(
         note: (final note) => note,
@@ -152,14 +160,23 @@ final class NoteAssetStore {
         doc: (_) => null,
       );
       if (note == null) continue;
-      for (final asset in note.assets) {
-        if (!_isContained(asset.path)) continue;
-        final file = resolve(asset);
-        if (!file.existsSync()) continue;
-        files.add(
-          BackupAssetFile(path: asset.path, bytes: file.readAsBytesSync()),
-        );
-      }
+      paths.addAll(note.assets.map((final asset) => asset.path));
+    }
+    return collectForPaths(paths);
+  }
+
+  /// Collects the files for documents-relative asset [paths]. Missing and
+  /// non-contained paths are skipped — the same honest placeholders the
+  /// row-based collector uses.
+  Future<List<BackupAssetFile>> collectForPaths(
+    final Iterable<String> paths,
+  ) async {
+    final files = <BackupAssetFile>[];
+    for (final path in paths) {
+      if (!_isContained(path)) continue;
+      final file = File('${_documentsRoot.path}/$path');
+      if (!file.existsSync()) continue;
+      files.add(BackupAssetFile(path: path, bytes: file.readAsBytesSync()));
     }
     return files;
   }
@@ -171,12 +188,66 @@ final class NoteAssetStore {
     var restored = 0;
     for (final entry in files) {
       if (!_isContained(entry.path)) continue;
-      final file = File('${_documentsRoot.path}/${entry.path}');
-      await file.create(recursive: true);
-      await file.writeAsBytes(entry.bytes, flush: true);
+      await writeAtomically(
+        File('${_documentsRoot.path}/${entry.path}'),
+        entry.bytes,
+      );
       restored++;
     }
     return restored;
+  }
+
+  /// Atomic file write: stage a sibling `.tmp` INSIDE the target's own
+  /// directory, flush it, then rename over the target. An interruption
+  /// before the rename leaves the previous file byte-exact and never a
+  /// truncated file at the target path. Dart exposes no public fsync;
+  /// `flush: true` is the strongest flush available, and the rename is
+  /// atomic on the POSIX platforms the app ships on (macOS/Linux/Android).
+  static Future<void> writeAtomically(
+    final File file,
+    final List<int> bytes,
+  ) async {
+    final parent = file.parent;
+    if (!parent.existsSync()) await parent.create(recursive: true);
+    final staged = File('${file.path}.tmp');
+    if (staged.existsSync()) await staged.delete();
+    await staged.writeAsBytes(bytes, flush: true);
+    await staged.rename(file.path);
+  }
+
+  /// Full-device JSON backup seam: the asset FILES ride as base64 in the
+  /// payload (the same `assets/` folder the zip backup carries), never in
+  /// a note row. The documents-relative paths come from the legacy
+  /// DbSaveModel JSON without importing the data layer here.
+  static Future<List<FullBackupAsset>> _collectFullAssets(
+    final Map<String, dynamic> dbSaveJson,
+  ) async {
+    if (kIsWeb) return const [];
+    final paths = <String>[];
+    for (final raw in (dbSaveJson['projects'] as List<dynamic>? ?? const [])) {
+      if (raw is! Map<String, dynamic> || raw['type'] != 'note') continue;
+      for (final a in (raw['assets'] as List<dynamic>? ?? const [])) {
+        if (a is Map<String, dynamic> && a['path'] is String) {
+          paths.add(a['path'] as String);
+        }
+      }
+    }
+    if (paths.isEmpty) return const [];
+    final files = await (await instance()).collectForPaths(paths);
+    return [
+      for (final file in files)
+        FullBackupAsset(path: file.path, bytes: file.bytes),
+    ];
+  }
+
+  static Future<void> _restoreFullAssets(
+    final List<FullBackupAsset> assets,
+  ) async {
+    if (kIsWeb || assets.isEmpty) return;
+    await (await instance()).restoreFiles([
+      for (final asset in assets)
+        BackupAssetFile(path: asset.path, bytes: asset.bytes),
+    ]);
   }
 
   /// The containment guard: documents-relative, inside `note-assets/`,

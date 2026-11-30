@@ -464,9 +464,20 @@ void main() {
 
       // The creator moves it with one status beat.
       await tester.tap(find.byKey(const ValueKey('work.item.status.verified')));
+      // 'verified' is a closure status: the item leaves the OPEN workItems
+      // projection. The same key is used by the action button while the old
+      // status is held, so wait for the PILL specifically, not any widget
+      // carrying that key.
       await _until(
         tester,
-        () => world.workItems.single.status == 'verified',
+        () => find
+            .byWidgetPredicate(
+              (final widget) =>
+                  widget is LaPill &&
+                  widget.key == const ValueKey('work.item.status.verified'),
+            )
+            .evaluate()
+            .isNotEmpty,
       );
       // The word it holds is the pill now, no longer offered as a button;
       // the word it left is offered again.
@@ -493,7 +504,10 @@ void main() {
         () => _shown(tester, const ValueKey('work.item.refusal')),
       );
       expect(find.textContaining('item_successor_required'), findsOneWidget);
-      expect(world.workItems.single.status, 'verified');
+      expect(
+        _shown(tester, const ValueKey('work.item.status.verified')),
+        isTrue,
+      );
     });
   });
 }

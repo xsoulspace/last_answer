@@ -1,0 +1,66 @@
+{
+  "version": "v1",
+  "projects": [
+    {
+      "runtimeType": "note",
+      "id": "note-7f1c",
+      "createdAt": "2019-04-11T09:30:00.000Z",
+      "updatedAt": "2019-04-12T10:00:00.000Z",
+      "note": "First line about seeds\n\nSecond paragraph with the planting dates.",
+      "type": "note",
+      "tagsIds": [
+        "tag-garden"
+      ]
+    },
+    {
+      "runtimeType": "idea",
+      "id": "idea-2ab9",
+      "createdAt": "2019-05-01T08:00:00.000Z",
+      "updatedAt": "2019-05-02T08:30:00.000Z",
+      "title": "Community tool library",
+      "type": "idea",
+      "answers": [
+        {
+          "id": "ans-1",
+          "createdAt": "2019-05-01T08:05:00.000Z",
+          "question": {
+            "id": "q-why",
+            "title": {
+              "ru": "Для чего?",
+              "en": "What for?",
+              "it": "A che serve?"
+            }
+          },
+          "text": "Share tools between neighbours"
+        },
+        {
+          "id": "ans-2",
+          "createdAt": "2019-05-02T08:20:00.000Z",
+          "question": {
+            "id": "q-how",
+            "title": {
+              "ru": "Как?",
+              "en": "How?",
+              "it": "Come?"
+            }
+          },
+          "text": "A shelf and a checkout notebook"
+        }
+      ],
+      "tagsIds": [
+        "tag-garden",
+        "tag-tools"
+      ]
+    }
+  ],
+  "tags": [
+    {
+      "id": "tag-garden",
+      "title": "Garden"
+    },
+    {
+      "id": "tag-tools",
+      "title": "Tools"
+    }
+  ]
+}

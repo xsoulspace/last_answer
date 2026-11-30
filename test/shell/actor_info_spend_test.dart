@@ -156,7 +156,12 @@ void main() {
     await tester.pumpWidget(surface(scoutId));
     await tester.pumpAndSettle(const Duration(milliseconds: 300));
     expect(find.byKey(const ValueKey('actor.info.now')), findsOneWidget);
-    expect(find.text('working'), findsOneWidget);
+    // The narration line already carries the state word (the UI never
+    // prints both): assert the folded status mark and the single line.
+    expect(
+      find.byKey(const ValueKey('actor.info.now.status')),
+      findsOneWidget,
+    );
     expect(find.text('generating reply to lab'), findsOneWidget);
 
     // An id with no foldable facts: NO section — honest absence.

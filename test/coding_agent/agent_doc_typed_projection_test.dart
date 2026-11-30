@@ -136,8 +136,21 @@ void main() {
     controller.selectSession(view);
     await tester.pump();
     final before = writes;
+    // Stream through observeText (the provisional-delta API): writing
+    // `turn.text` directly would bypass the displayed-text cache
+    // invalidation and render only the first delta.
     for (var i = 0; i < 500; i++) {
-      turn.text.write('.');
+      turn.observeText(
+        CodingTextUpdate(
+          eventId: 'decision:$i',
+          requestId: 'decision',
+          sequence: i,
+          occurredAt: DateTime.utc(2026),
+          context: const CodingEventContext(taskId: 'task'),
+          phase: CodingTextPhase.delta,
+          text: '.',
+        ),
+      );
       controller.selectSession(view);
     }
     await tester.pump();

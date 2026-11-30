@@ -58,6 +58,157 @@ class StorageOperationReport {
   final int? bytes;
 }
 
+/// One asset file carried inside a full-device JSON backup. The path is
+/// documents-relative (the note-assets containment guard still applies on
+/// restore) and the bytes ride base64 — pixels never enter a note ROW.
+@immutable
+class FullBackupAsset {
+  const FullBackupAsset({required this.path, required this.bytes});
+
+  factory FullBackupAsset.fromJson(final Map<String, dynamic> json) =>
+      FullBackupAsset(
+        path: json['path'] as String? ?? '',
+        bytes: base64Decode(json['bytes'] as String? ?? ''),
+      );
+
+  final String path;
+  final List<int> bytes;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'path': path,
+    'bytes': base64Encode(bytes),
+  };
+}
+
+/// The full-device backup envelope: the legacy `DbSaveModel` keys stay at
+/// the TOP level (an older app still reads projects/tags from the same
+/// payload byte-for-byte), plus [dbSaveKey] for the precise rows,
+/// [assetsKey] for the note-asset FILES and [settingsKey] for user settings.
+// ignore: avoid_classes_with_only_static_members
+abstract final class FullDevicePayload {
+  static const formatKey = 'backupFormat';
+  static const format = 'last_answer_full_device_v1';
+  static const dbSaveKey = 'dbSave';
+  static const assetsKey = 'assets';
+  static const settingsKey = 'settings';
+
+  static bool isFull(final Map<String, dynamic> json) =>
+      json[formatKey] == format;
+
+  /// A legacy copy may be a JSON STRING rather than a DbSaveModel object
+  /// (older callers double-encoded it). Such bytes pass to the applier
+  /// verbatim — the envelope must never reinterpret them.
+  static bool isMapPayload(final String payload) {
+    try {
+      return jsonDecode(payload) is Map<String, dynamic>;
+    } on FormatException {
+      return false;
+    }
+  }
+
+  static String encode({
+    required final Map<String, dynamic> dbSaveJson,
+    required final List<FullBackupAsset> assets,
+    required final Map<String, dynamic> settings,
+  }) => jsonEncode(<String, dynamic>{
+    ...dbSaveJson,
+    formatKey: format,
+    dbSaveKey: dbSaveJson,
+    assetsKey: assets.map((final a) => a.toJson()).toList(),
+    settingsKey: settings,
+  });
+
+  /// Decodes either envelope. A legacy payload (no [formatKey]) decodes to
+  /// itself with empty assets/settings, so old backups keep restoring.
+  static ({
+    Map<String, dynamic> dbSaveJson,
+    List<FullBackupAsset> assets,
+    Map<String, dynamic> settings,
+  })
+  decode(final String payload) {
+    final raw = jsonDecode(payload) as Map<String, dynamic>;
+    if (!isFull(raw)) {
+      return (dbSaveJson: raw, assets: const [], settings: const {});
+    }
+    final dbSave = raw[dbSaveKey] as Map<String, dynamic>? ?? raw;
+    final assets = (raw[assetsKey] as List<dynamic>? ?? const [])
+        .whereType<Map<String, dynamic>>()
+        .map(FullBackupAsset.fromJson)
+        .toList();
+    final settings =
+        raw[settingsKey] as Map<String, dynamic>? ??
+        const <String, dynamic>{};
+    return (dbSaveJson: dbSave, assets: assets, settings: settings);
+  }
+}
+
+/// The user-facing settings allowlist that rides a full-device backup.
+/// Credentials and device-local backend paths are deliberately excluded;
+/// the `user` JSON row already carries theme, locale and the note defaults.
+// ignore: avoid_classes_with_only_static_members
+abstract final class FullDeviceSettings {
+  static const keys = <String>[
+    'user',
+    'theme',
+    'locale',
+    'projectsReversed',
+    'charactersLimitForNewNotes',
+    'lastUsedEmojis',
+  ];
+
+  static Future<Map<String, dynamic>> collect() async {
+    final prefs = await SharedPreferences.getInstance();
+    final out = <String, dynamic>{};
+    for (final key in keys) {
+      final value = prefs.get(key);
+      if (value != null) out[key] = value;
+    }
+    return out;
+  }
+
+  static Future<void> apply(final Map<String, dynamic> settings) async {
+    final prefs = await SharedPreferences.getInstance();
+    for (final entry in settings.entries) {
+      if (!keys.contains(entry.key)) continue;
+      final value = entry.value;
+      if (value is String) {
+        await prefs.setString(entry.key, value);
+      } else if (value is bool) {
+        await prefs.setBool(entry.key, value);
+      } else if (value is int) {
+        await prefs.setInt(entry.key, value);
+      } else if (value is double) {
+        await prefs.setDouble(entry.key, value);
+      } else if (value is List<String>) {
+        await prefs.setStringList(entry.key, value);
+      }
+    }
+  }
+}
+
+/// Wraps a legacy DbSaveModel JSON string in the full-device envelope using
+/// the registered seams. Also used by the GitHub backup button, which
+/// builds its payload without the MCP/app-shell hook.
+Future<String> buildFullDevicePayload(final String dbSavePayload) async {
+  final decoded = jsonDecode(dbSavePayload) as Map<String, dynamic>;
+  if (FullDevicePayload.isFull(decoded)) return dbSavePayload;
+  final assets =
+      await StorageBackendsNotifier.fullBackupAssetCollector?.call(decoded) ??
+      const <FullBackupAsset>[];
+  final settings =
+      await StorageBackendsNotifier.fullBackupSettingsCollector?.call() ??
+      const <String, dynamic>{};
+  // No extras → keep the legacy JSON byte-identical (the same law the
+  // assetless zip backup follows). Older readers and existing tests keep
+  // seeing the plain DbSaveModel payload.
+  if (assets.isEmpty && settings.isEmpty) return dbSavePayload;
+  return FullDevicePayload.encode(
+    dbSaveJson: decoded,
+    assets: assets,
+    settings: settings,
+  );
+}
+
 /// State + operations for the pluggable storage backends.
 ///
 /// Backends behave like checkboxes, not a radio: local_db is the built-in
@@ -69,7 +220,14 @@ class StorageOperationReport {
 /// operations.
 class StorageBackendsNotifier extends ChangeNotifier {
   /// Singleton so MCP tools can drive storage without a widget tree.
-  StorageBackendsNotifier.internal();
+  StorageBackendsNotifier.internal() {
+    // Defaults make a full-device backup include settings even without
+    // app-shell wiring; the asset seams are installed by NoteAssetStore
+    // when a documents root is bound, and any of these may be overridden
+    // in a test or by the app shell.
+    fullBackupSettingsCollector ??= FullDeviceSettings.collect;
+    fullBackupSettingsApplier ??= FullDeviceSettings.apply;
+  }
   static final StorageBackendsNotifier instance =
       StorageBackendsNotifier.internal();
 
@@ -102,6 +260,19 @@ class StorageBackendsNotifier extends ChangeNotifier {
   /// Applies a restored JSON payload to the live local DB.
   /// Set at startup so MCP tools can restore without the widget tree.
   static Future<void> Function(String jsonPayload)? restoreApplier;
+
+  /// Full-device backup seams. When set, [buildPayload] carries note-asset
+  /// files and user settings beside the legacy DbSaveModel rows, and
+  /// [restoreNow] restores them after applying the rows.
+  static Future<List<FullBackupAsset>> Function(
+    Map<String, dynamic> dbSaveJson,
+  )?
+  fullBackupAssetCollector;
+  static Future<void> Function(List<FullBackupAsset> assets)?
+  fullBackupAssetRestorer;
+  static Future<Map<String, dynamic>> Function()? fullBackupSettingsCollector;
+  static Future<void> Function(Map<String, dynamic> settings)?
+  fullBackupSettingsApplier;
 
   final Set<StorageBackendId> _enabled = {StorageBackendId.localDb};
   StorageBackendId _primary = StorageBackendId.localDb;
@@ -454,7 +625,9 @@ class StorageBackendsNotifier extends ChangeNotifier {
     return _lastReport!;
   }
 
-  /// Builds a payload via [payloadBuilder] (or throws if not set).
+  /// Builds a payload via [payloadBuilder] (or throws if not set), then
+  /// wraps it in the full-device envelope (assets + settings). A payload
+  /// that is already full passes through unchanged.
   Future<String> buildPayload() async {
     final builder = payloadBuilder;
     if (builder == null) {
@@ -462,7 +635,7 @@ class StorageBackendsNotifier extends ChangeNotifier {
         'No payload builder registered',
       );
     }
-    return builder();
+    return buildFullDevicePayload(await builder());
   }
 
   /// Replicates the app data (via [buildPayload]): to [backend] when
@@ -559,7 +732,19 @@ class StorageBackendsNotifier extends ChangeNotifier {
       return _lastReport!;
     }
     try {
-      await applier(_lastPayload);
+      if (FullDevicePayload.isMapPayload(_lastPayload)) {
+        final decoded = FullDevicePayload.decode(_lastPayload);
+        await applier(jsonEncode(decoded.dbSaveJson));
+        if (decoded.assets.isNotEmpty) {
+          await fullBackupAssetRestorer?.call(decoded.assets);
+        }
+        if (decoded.settings.isNotEmpty) {
+          await fullBackupSettingsApplier?.call(decoded.settings);
+        }
+      } else {
+        // Legacy non-object bytes: hand them to the applier untouched.
+        await applier(_lastPayload);
+      }
       _lastReport = StorageOperationReport(
         ok: true,
         backend: source,

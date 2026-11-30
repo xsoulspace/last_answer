@@ -52,7 +52,11 @@ class _GithubSyncButtonState extends State<GithubSyncButton> {
 
   Future<void> _backup() async {
     final l10n = context.l10n;
-    final payload = jsonEncode(await _buildDbSaveJson());
+    // The GitHub JSON backup is a full-device payload: the legacy rows,
+    // the note-asset FILES (base64) and the user settings allowlist.
+    final payload = await buildFullDevicePayload(
+      jsonEncode(await _buildDbSaveJson()),
+    );
     if (!mounted) return;
     await _notifier.backupNow(context, jsonPayload: payload);
     if (_notifier.selection != null && mounted) {
@@ -73,10 +77,23 @@ class _GithubSyncButtonState extends State<GithubSyncButton> {
 
     final payload = await _notifier.restoreNow(context);
     if (!mounted || payload == null) return;
-    final dbSave = DbSaveModel.fromJson(jsonDecode(payload));
+    // A legacy JSON backup decodes to itself with empty extras; a full
+    // envelope restores assets and settings after the rows.
+    final decoded = FullDevicePayload.decode(payload);
+    final dbSave = DbSaveModel.fromJson(decoded.dbSaveJson);
     if (dbSave.isEmpty) return;
     final appNotifier = context.read<AppNotifier>();
     await appNotifier.restoreFromDbSave(dbSave: dbSave, context: context);
+    if (decoded.assets.isNotEmpty) {
+      await StorageBackendsNotifier.fullBackupAssetRestorer?.call(
+        decoded.assets,
+      );
+    }
+    if (decoded.settings.isNotEmpty) {
+      await StorageBackendsNotifier.fullBackupSettingsApplier?.call(
+        decoded.settings,
+      );
+    }
     if (mounted) {
       LaToast.show(context, message: l10n.githubRestoreDone);
     }

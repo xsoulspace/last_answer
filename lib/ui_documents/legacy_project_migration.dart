@@ -75,17 +75,15 @@ class LegacyProjectMigration {
     _ => const [],
   };
 
-  /// Convert (or load the already-converted doc) and persist it. Idempotent.
-  static Future<ProjectModelDoc> migrateToDoc(
+  /// Builds the converted doc for one legacy row WITHOUT touching a store.
+  /// Exposed so a checked-in old backup fixture can be migrated and checked
+  /// for data preservation in a plain unit test (no widget/repository seam).
+  static ProjectModelDoc buildDoc(
     final ProjectModel legacy, {
-    required final ProjectsRepository repository,
     required final String Function(LocalizedTextModel) localizeQuestion,
-  }) async {
-    final docId = docIdFor(legacy);
-    final existing = await repository.getById(id: docId);
-    if (existing case final ProjectModelDoc doc) return doc;
+  }) {
     final doc = ProjectModel.doc(
-      id: docId,
+      id: docIdFor(legacy),
       createdAt: legacy.createdAt,
       updatedAt: DateTime.now(),
       title: _titleFor(legacy),
@@ -97,7 +95,35 @@ class LegacyProjectMigration {
       ),
       blocks: _blocksFor(legacy, localizeQuestion: localizeQuestion),
     );
-    await repository.put(project: doc);
     return doc as ProjectModelDoc;
+  }
+
+  /// Migrates every legacy idea/note row of an old payload at once.
+  /// Non-legacy rows are ignored; the caller's rows are never rewritten.
+  static List<ProjectModelDoc> convertAll(
+    final Iterable<ProjectModel> legacy, {
+    required final String Function(LocalizedTextModel) localizeQuestion,
+  }) {
+    final docs = <ProjectModelDoc>[];
+    for (final row in legacy) {
+      if (row is ProjectModelIdea || row is ProjectModelNote) {
+        docs.add(buildDoc(row, localizeQuestion: localizeQuestion));
+      }
+    }
+    return docs;
+  }
+
+  /// Convert (or load the already-converted doc) and persist it. Idempotent.
+  static Future<ProjectModelDoc> migrateToDoc(
+    final ProjectModel legacy, {
+    required final ProjectsRepository repository,
+    required final String Function(LocalizedTextModel) localizeQuestion,
+  }) async {
+    final docId = docIdFor(legacy);
+    final existing = await repository.getById(id: docId);
+    if (existing case final ProjectModelDoc doc) return doc;
+    final doc = buildDoc(legacy, localizeQuestion: localizeQuestion);
+    await repository.put(project: doc);
+    return doc;
   }
 }

@@ -190,4 +190,46 @@ void main() {
       expect(collected, isEmpty);
     });
   });
+
+  group('atomic writes', () {
+    test('writeAtomically stages a sibling tmp, flushes and renames', () async {
+      final target = File('${documents.path}/nested/payload.bin');
+      await NoteAssetStore.writeAtomically(target, [1, 2, 3, 4]);
+      expect(target.readAsBytesSync(), [1, 2, 3, 4]);
+      expect(File('${target.path}.tmp').existsSync(), isFalse);
+    });
+
+    test('a stale interrupted tmp never truncates the committed file',
+        () async {
+      final target = File(
+        '${documents.path}/note-assets/note-1/existing.png',
+      )
+        ..createSync(recursive: true)
+        ..writeAsBytesSync(pngBytes());
+      // A write interrupted before its rename leaves this behind.
+      File('${target.path}.tmp').writeAsBytesSync([0xff, 0xfe]);
+
+      await NoteAssetStore.writeAtomically(target, pngBytes(width: 10));
+
+      expect(target.readAsBytesSync(), pngBytes(width: 10));
+      expect(File('${target.path}.tmp').existsSync(), isFalse);
+    });
+
+    test('import and restore commit the file without a leftover tmp', () async {
+      final asset = await store.importBytes(bytes: pngBytes(), noteId: noteId);
+      final resolved = store.resolve(asset);
+      expect(resolved.existsSync(), isTrue);
+      expect(File('${resolved.path}.tmp').existsSync(), isFalse);
+
+      final fresh = await Directory.systemTemp.createTemp('note_atomic_');
+      addTearDown(() => fresh.deleteSync(recursive: true));
+      final freshStore = NoteAssetStore(documentsRoot: fresh);
+      expect(await freshStore.restoreFiles([
+        BackupAssetFile(path: asset.path, bytes: pngBytes()),
+      ]), 1);
+      final restored = freshStore.resolve(asset);
+      expect(restored.readAsBytesSync(), pngBytes());
+      expect(File('${restored.path}.tmp').existsSync(), isFalse);
+    });
+  });
 }

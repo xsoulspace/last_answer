@@ -37,6 +37,7 @@ final class RealmChatService extends ChangeNotifier {
     this.debugWorldOverride,
     this.debugRosterOverride,
     @visibleForTesting this.debugAccountName,
+    @visibleForTesting this.debugStartTimeout,
     @visibleForTesting this._debugStartBotDispatcher = true,
   }) {
     debugInstances.add(this);
@@ -76,6 +77,14 @@ final class RealmChatService extends ChangeNotifier {
   /// host. Null in product.
   @visibleForTesting
   Future<void> Function()? debugAfterBots;
+
+  /// Test seam: overrides the bounded start timeout (12 s in product,
+  /// keeping the live-drive law intact). [Duration.zero] skips the timer
+  /// entirely: widget tests run under FakeAsync, where a start re-entered
+  /// from `initState` leaves a 12 s timer pending at teardown even though
+  /// the real-clock start already settled. Never set from product.
+  @visibleForTesting
+  final Duration? debugStartTimeout;
   final bool _debugStartBotDispatcher;
 
   RealmWorld? _world;
@@ -474,11 +483,18 @@ final class RealmChatService extends ChangeNotifier {
   Future<void> ensureReady() async {
     if (_ready || _disposed || !isSupported) return;
     final start = _starting ??= _start();
-    try {
-      await start.timeout(const Duration(seconds: 12));
-    } on TimeoutException {
-      if (!_ready) _error = 'realm_start_timeout';
-      return;
+    final bound = debugStartTimeout ?? const Duration(seconds: 12);
+    if (bound == Duration.zero) {
+      // Hermetic widget-test lane: the real-clock drain in the test has
+      // already settled the start; no fake timer may outlive the tree.
+      await start;
+    } else {
+      try {
+        await start.timeout(bound);
+      } on TimeoutException {
+        if (!_ready) _error = 'realm_start_timeout';
+        return;
+      }
     }
     if (identical(_starting, start)) _starting = null;
     if (_ready || _disposed) return;

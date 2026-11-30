@@ -602,13 +602,15 @@ void main() {
       // compose — the view tab ends up in a NEW right-hand group.
       await tester.tap(find.byKey(const ValueKey('view.strip.add.0')));
       await tester.pump();
-      await _scrollPickerTo(tester, 'newtab.entry.boards');
-      await tester.tap(find.byKey(const ValueKey('newtab.entry.boards')));
+      await _scrollPickerTo(tester, 'newtab.entry.$kWorkSurfaceId');
+      await tester.tap(
+        find.byKey(const ValueKey('newtab.entry.$kWorkSurfaceId')),
+      );
       await tester.pump();
       expect(find.byType(PaneStrip), findsNWidgets(2));
       var decoded = await _persistedV4();
       expect(_groupTabs(decoded, 0), <String>[kConversationsSurfaceId]);
-      expect(_groupTabs(decoded, 1), contains(kBoardsSurfaceId));
+      expect(_groupTabs(decoded, 1), contains(kWorkSurfaceId));
 
       // A second view joins the ACTIVE view group (never group 0).
       await tester.tap(find.byKey(const ValueKey('view.strip.add.1')));
@@ -620,7 +622,7 @@ void main() {
       expect(decoded['groups']! as List, hasLength(2));
       expect(
         _groupTabs(decoded, 1),
-        containsAll(<String>[kBoardsSurfaceId, kPeopleSurfaceId]),
+        containsAll(<String>[kWorkSurfaceId, kPeopleSurfaceId]),
       );
       expect(_groupTabs(decoded, 0), <String>[kConversationsSurfaceId]);
     });

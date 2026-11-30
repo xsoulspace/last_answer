@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:headless_core/headless_core.dart';
 import 'package:lastanswer/coding_agent.dart';
 import 'package:lastanswer/common_imports.dart';
 import 'package:material_ui/material_ui.dart';
@@ -68,6 +69,15 @@ void main() {
       addTearDown(controller.dispose);
       await tester.runAsync(() => controller.createSession(root.path));
       expect(controller.error, isNull);
+      // Seed one honest turn so the transcript region has real children:
+      // the region contract is about descendants, not an empty scroll box.
+      final seeded = controller.current!;
+      seeded.turns.add(
+        HarnessTurn('Owned fixture write', DateTime.utc(2026))
+          ..text.write('Propose the owned fixture write.')
+          ..toolCalls.add(TurnToolCall('read source', DateTime.utc(2026))),
+      );
+      controller.selectSession(seeded);
       final doc = (ProjectModel.emptyAgent() as ProjectModelDoc).copyWith(
         agent: AgentDocModel(workspaces: [root.path]),
       );
@@ -107,14 +117,17 @@ void main() {
           );
           _bounds(region, tester.getRect(list));
           final refs = _descendants(nodes, region);
-          final preview = nodes.singleWhere(
-            (node) => node['label'] == 'Preview',
+          // The surface merges a turn's prose + typed beats into ONE
+          // named semantics node inside the region; the contract is that
+          // such descendants are published under the region (the old
+          // per-row 'Preview'/'+ Details' labels are retired).
+          final turnNode = nodes.singleWhere(
+            (node) => (node['label'] as String?).toString().contains(
+              'Owned fixture write',
+            ),
           );
-          final details = nodes.singleWhere(
-            (node) => node['label'] == '+ Details',
-          );
-          expect(refs, contains(preview['ref']));
-          expect(refs, contains(details['ref']));
+          expect(refs, contains(turnNode['ref']));
+          expect(turnNode['label'], contains('read source'));
           expect(
             nodes.where(
               (node) => node['identifier'] == 'coding_agent.permission',
@@ -144,10 +157,12 @@ void main() {
           'main.dart',
           "void main() { print('changed'); }\n",
         ),
+        // Scripted lane: name its tools so the surface does not also run
+        // product workspace prep (path_provider, no test plugin).
+        extraToolsWithContext: (_) => const [],
       ),
     );
     addTearDown(controller.dispose);
-    await tester.runAsync(() => controller.createSession(root.path));
     final doc = (ProjectModel.emptyAgent() as ProjectModelDoc).copyWith(
       agent: AgentDocModel(workspaces: [root.path]),
     );
@@ -158,9 +173,34 @@ void main() {
         ),
       ),
     );
+    // The surface's post-frame config sync rebuilds the host and clears
+    // `current`; open the session AFTER that sync so delegate() has a
+    // target (otherwise it returns null and no write gate is reached).
+    // Drive the session through pumpUntil (fake pumps + short real
+    // windows), the same lane the scripted-permission tests use.
+    await tester.pump();
+    await tester.pump();
+    var ready = false;
+    unawaited(controller.createSession(root.path).then((_) => ready = true));
+    await pumpUntil(tester, () => ready, maxCycles: 120);
+    expect(
+      ready,
+      isTrue,
+      reason: 'session did not open; error=${controller.error}',
+    );
     unawaited(controller.delegate('Propose the owned fixture write.'));
-    await pumpUntil(tester, () => controller.pendingPermission != null);
-    expect(controller.pendingPermission, isNotNull);
+    await pumpUntil(
+      tester,
+      () => controller.pendingPermission != null || controller.error != null,
+      maxCycles: 120,
+    );
+    expect(
+      controller.pendingPermission,
+      isNotNull,
+      reason:
+          'error=${controller.error} running=${controller.isRunning} '
+          'turns=${controller.current?.turns.length}',
+    );
     await tester.pump();
     final semantics = tester.ensureSemantics();
     try {

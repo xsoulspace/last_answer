@@ -76,7 +76,9 @@ Future<void> _pumpShell(
   final RealmChatService? service,
   final WorldStateService? worldState,
 }) async {
-  final resolved = service ?? RealmChatService();
+  // No timeout timer under FakeAsync: the real-clock drain below settles
+  // the start; a 12 s timer re-armed from initState would outlive the tree.
+  final resolved = service ?? RealmChatService(debugStartTimeout: Duration.zero);
   // Phase 1d: the shell's world read model is hermetic in tests — the
   // injected service never polls (no pending timers) and probes nothing
   // real.
@@ -498,14 +500,14 @@ void main() {
       'shell.rooms.docked': false,
       'shell.views.v3': jsonEncode(<String, Object?>{
         'v': 3,
-        'activeView': kBoardsSurfaceId,
+        'activeView': kWorkSurfaceId,
         'views': <String, Object?>{
           kConversationsSurfaceId: <String, Object?>{
             'tabs': <String>[kConversationsSurfaceId, 'dm:scout'],
             'active': 0,
           },
-          kBoardsSurfaceId: <String, Object?>{
-            'tabs': <String>[kBoardsSurfaceId],
+          kWorkSurfaceId: <String, Object?>{
+            'tabs': <String>[kWorkSurfaceId],
             'active': 0,
           },
         },
@@ -522,7 +524,7 @@ void main() {
     final groups = decoded['groups']! as List<Object?>;
     expect(groups, hasLength(1));
     final tabs = ((groups.first! as Map)['tabs'] as List).cast<String>();
-    expect(tabs.first, kBoardsSurfaceId);
+    expect(tabs.first, kWorkSurfaceId);
     expect(tabs, containsAll(<String>['dm:scout', kConversationsSurfaceId]));
   });
 
@@ -532,7 +534,7 @@ void main() {
     SharedPreferences.setMockInitialValues({
       'shell.rooms.docked': false,
       'shell.views.v2': jsonEncode(<String, Object?>{
-        'tabs': <String>[kConversationsSurfaceId, kBoardsSurfaceId],
+        'tabs': <String>[kConversationsSurfaceId, kWorkSurfaceId],
         'active': 1,
         'pinned': <String>[kPeopleSurfaceId],
         'dockFocus': kPeopleSurfaceId,
@@ -817,13 +819,27 @@ void main() {
   group('phase 3 — threads, terminal arm, boards mesh settle', () {
     testWidgets('the terminal view keeps its honest note and arms the '
         'world from there (phase 3c)', (final tester) async {
+      // The terminal's mono status row is wider than the default 800px
+      // test surface: give it the desktop width its layout expects so
+      // the arm affordance is on-screen and the row does not overflow.
+      await tester.binding.setSurfaceSize(const Size(1400, 900));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
       final world = hermeticWorldState();
       await world.refresh();
+      // The arm button first asks for consent in the default whenNeeded
+      // mode. This test is about the supervised arm's named refusal, so
+      // take the always mode that goes straight to the ladder.
+      world.agentsMode = AgentsMode.always;
       await _pumpShell(tester, worldState: world);
       await _openViaPicker(tester, 'newtab.entry.terminal', scroll: true);
       expect(find.byKey(const ValueKey('terminal.arm')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('terminal.arm')));
-      await tester.pump();
+      // requestAgents() is async (armWorld → supervised ladder → refresh).
+      // A single pump can observe it before the named refusal lands; drive
+      // the fake clock until the honest error is present.
+      for (var i = 0; i < 20 && world.armError == null; i++) {
+        await tester.pump();
+      }
       expect(world.armError, 'daemon_artifact_absent');
       addTearDown(world.dispose);
     });

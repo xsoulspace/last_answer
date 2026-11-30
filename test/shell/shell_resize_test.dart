@@ -55,7 +55,9 @@ class _IdleRequests extends ProjectsPagedDataRequestsBuilder {
 }
 
 Future<void> _pumpShell(final WidgetTester tester) async {
-  final resolved = RealmChatService();
+  // No timeout timer under FakeAsync: the real-clock drain below settles
+  // the start; a 12 s timer re-armed from initState would outlive the tree.
+  final resolved = RealmChatService(debugStartTimeout: Duration.zero);
   final resolvedWorld = hermeticWorldState();
   // The service's world start fails for real (path_provider has no
   // plugin in the test binding) — started outside the tree so the
@@ -143,7 +145,7 @@ void main() {
   ) async {
     await _pumpShell(tester);
     // Split needs a non-world-face tab (the split refusal law).
-    await _openTab(tester, 'newtab.entry.$kBoardsSurfaceId');
+    await _openTab(tester, 'newtab.entry.$kWorkSurfaceId');
     await tester.tap(find.byKey(const ValueKey('view.group.split.0')));
     await tester.pump();
     expect(find.byKey(const ValueKey('view.strip.1')), findsOneWidget);
@@ -183,7 +185,7 @@ void main() {
     final tester,
   ) async {
     await _pumpShell(tester);
-    await _openTab(tester, 'newtab.entry.$kBoardsSurfaceId');
+    await _openTab(tester, 'newtab.entry.$kWorkSurfaceId');
     await tester.tap(find.byKey(const ValueKey('view.group.split.0')));
     await tester.pump();
 
@@ -234,7 +236,7 @@ void main() {
   testWidgets('split keeps the weight list aligned and a fold hands '
       'the folded width to the merge target', (final tester) async {
     await _pumpShell(tester);
-    await _openTab(tester, 'newtab.entry.$kBoardsSurfaceId');
+    await _openTab(tester, 'newtab.entry.$kWorkSurfaceId');
     await tester.tap(find.byKey(const ValueKey('view.group.split.0')));
     await tester.pump();
     // The split landed half/half of the source (the default 1.0

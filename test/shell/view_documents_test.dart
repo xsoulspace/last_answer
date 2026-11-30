@@ -1,6 +1,8 @@
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:headless_core/headless_core.dart';
 import 'package:lastanswer/common_imports.dart';
+import 'package:lastanswer/data_journal/realm_chat_service.dart';
 import 'package:lastanswer/data_journal/realm_world.dart';
 import 'package:lastanswer/ui_chat/world_chat_surface.dart';
 import 'package:lastanswer/ui_shell/app_shell.dart';
@@ -63,6 +65,23 @@ Future<void> _pumpShell(
 }) async {
   final world = hermeticWorldState();
   await world.refresh();
+  // A READY hermetic service, settled on the real clock before the fake
+  // clock takes over: the shell and the embedded WorldChatSurface both
+  // call ensureReady in initState, and a 12 s timer re-armed there would
+  // outlive the tree (the shell lane's paid-for law).
+  late RealmChatService service;
+  await tester.runAsync(() async {
+    final temp = await Directory.systemTemp.createTemp('la_docs_shell_');
+    addTearDown(() => temp.delete(recursive: true));
+    final realm = await RealmWorld.open(rootOverride: temp.path);
+    service = RealmChatService(
+      debugWorldOverride: realm,
+      debugRosterOverride: ActorRoster(replicaId: 'docs-tester'),
+      debugStartBotDispatcher: false,
+    );
+    addTearDown(service.dispose);
+    await service.ensureReady();
+  });
   await tester.pumpWidget(
     GlobalStatesProvider(
       builder: (final _) => MultiProvider(
@@ -80,7 +99,11 @@ Future<void> _pumpShell(
           localizationsDelegates: S.localizationsDelegates,
           supportedLocales: S.supportedLocales,
           home: Scaffold(
-            body: AppShell(worldState: world, child: const CenterTabsArea()),
+            body: AppShell(
+              service: service,
+              worldState: world,
+              child: const CenterTabsArea(),
+            ),
           ),
         ),
       ),

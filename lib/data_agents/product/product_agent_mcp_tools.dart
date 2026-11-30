@@ -60,9 +60,10 @@ Set<AgentCallEntry> productAgentMcpEntries() {
       namespace: 'lastanswer',
       name: 'agent_product_local_pair',
       description:
-          'Configure Qwen, DeepSeek1017 or Luna generation resources for '
-          'an autonomous product document. Optional Laya routing; native scope '
-          'and explicit Luna consent remain required. No training.',
+          'Configure Qwen, DeepSeek1017, Luna or the harness palette primary '
+          '(harness: the declared FREE OpenRouter cast) for an autonomous '
+          'product document. Optional Laya routing; native scope and explicit '
+          'Luna consent remain required. No training.',
       inputSchema: const {
         'type': 'object',
         'additionalProperties': false,
@@ -75,9 +76,12 @@ Set<AgentCallEntry> productAgentMcpEntries() {
           'snapshotDir': {'type': 'string'},
           'resource': {
             'type': 'string',
-            'enum': ['qwen', 'deepseek', 'luna'],
+            'enum': ['qwen', 'deepseek', 'luna', 'harness'],
           },
           'routeWithLaya': {'type': 'boolean'},
+          // Optional explicit provider model; absent = the harness
+          // palette's declared primary cast (free when marked ':free').
+          'model': {'type': 'string'},
           'allowEscalation': {'type': 'boolean'},
           'grantConsent': {'type': 'boolean'},
         },

@@ -11,6 +11,29 @@ AcpPermissionRequest requestOf(final String kind) => AcpPermissionRequest(
   details: 'dart test',
 );
 
+ScopedPermissionRule allowRule(
+  final String id,
+  final PermissionScope scope,
+  final Set<PermissionKind> kinds,
+) => ScopedPermissionRule(
+  id: id,
+  scope: scope,
+  kinds: kinds,
+  effect: PermissionRuleEffect.allow,
+);
+
+ScopedPermissionRule vetoRule(
+  final String id,
+  final PermissionScope scope,
+  final Set<PermissionKind> kinds,
+) => ScopedPermissionRule(
+  id: id,
+  scope: scope,
+  kinds: kinds,
+  effect: PermissionRuleEffect.deny,
+  reason: 'human refused this class of request',
+);
+
 void main() {
   test('ask (the default) never auto-allows — deny-by-default', () {
     for (final kind in ['read', 'edit', 'move', 'execute', 'delete', 'other']) {
@@ -101,5 +124,207 @@ void main() {
       ChatPermissionPolicy.workspaceEdits.decide(requestOf('teleport')),
       isA<PermissionEscalate>(),
     );
+  });
+
+  group('scoped rules (FirstMatchPolicy composition)', () {
+    test('a scoped allow auto-answers only inside its own prefix', () {
+      final rules = ScopedPermissionRuleStore()
+        ..put(
+          allowRule(
+            'edits:project-a',
+            PermissionScope.project('project-a'),
+            const {PermissionKind.edit, PermissionKind.move},
+          ),
+        );
+      const stance = ChatPermissionPolicy.ask;
+      final projectA = PermissionScope.project('project-a');
+      final projectB = PermissionScope.project('project-b');
+
+      // At the covered project, an edit is a final allow → auto-answered.
+      expect(
+        stance.autoAllows(
+          requestOf('edit'),
+          scopedRules: rules,
+          scope: projectA,
+        ),
+        isTrue,
+      );
+      expect(
+        stance.decide(requestOf('move'), scopedRules: rules, scope: projectA),
+        isA<PermissionAllow>(),
+      );
+      // Same kind, sibling project: not covered → still a prompt.
+      expect(
+        stance.autoAllows(
+          requestOf('edit'),
+          scopedRules: rules,
+          scope: projectB,
+        ),
+        isFalse,
+      );
+      // A child scope (channel/task) inherits the project allow.
+      final child = PermissionScope.channel('project-a', 'room-1');
+      expect(
+        stance.autoAllows(requestOf('edit'), scopedRules: rules, scope: child),
+        isTrue,
+      );
+      // A different kind at the same project is NOT granted.
+      expect(
+        stance.autoAllows(
+          requestOf('execute'),
+          scopedRules: rules,
+          scope: projectA,
+        ),
+        isFalse,
+      );
+    });
+
+    test('a veto wins over fullAccess and revocation restores the allow', () {
+      final rules = ScopedPermissionRuleStore();
+      const stance = ChatPermissionPolicy.fullAccess;
+      final scope = PermissionScope.task('project-a', 'room-1', 'task-42');
+      final request = requestOf('execute');
+
+      // Without the veto, full access auto-answers the execute.
+      expect(
+        stance.autoAllows(request, scopedRules: rules, scope: scope),
+        isTrue,
+      );
+
+      // A task-level veto is a final DENY: it dominates the stance allow,
+      // so the request is NOT auto-answered and still surfaces the UI.
+      rules.veto(vetoRule(
+        'veto:task-42:execute',
+        scope,
+        const {PermissionKind.execute},
+      ));
+      expect(
+        stance.decide(request, scopedRules: rules, scope: scope),
+        isA<PermissionDeny>(),
+      );
+      expect(
+        stance.autoAllows(request, scopedRules: rules, scope: scope),
+        isFalse,
+        reason: 'a veto must never be auto-allowed',
+      );
+
+      // Revoking the veto uncovers the stance allow again.
+      expect(rules.revoke('veto:task-42:execute'), isTrue);
+      expect(
+        stance.autoAllows(request, scopedRules: rules, scope: scope),
+        isTrue,
+      );
+    });
+
+    test('an unscoped request is not covered by a project rule', () {
+      final rules = ScopedPermissionRuleStore()
+        ..put(
+          allowRule(
+            'edits:project-a',
+            PermissionScope.project('project-a'),
+            const {PermissionKind.edit},
+          ),
+        );
+      // No scope supplied → global: a project rule must not match it.
+      final decision = ChatPermissionPolicy.ask.decide(
+        requestOf('edit'),
+        scopedRules: rules,
+      );
+      expect(decision, isA<PermissionEscalate>());
+      expect(
+        ChatPermissionPolicy.ask.autoAllows(
+          requestOf('edit'),
+          scopedRules: rules,
+        ),
+        isFalse,
+      );
+      // A child field without a project is normalized to global too —
+      // no hidden wildcard across projects.
+      expect(PermissionScope(channel: 'room-1'), PermissionScope.global);
+    });
+
+    test('revoking a scoped allow returns the request to the prompt', () {
+      final rules = ScopedPermissionRuleStore()
+        ..put(
+          allowRule(
+            'read:project-a',
+            PermissionScope.project('project-a'),
+            const {PermissionKind.read},
+          ),
+        );
+      const stance = ChatPermissionPolicy.ask;
+      final scope = PermissionScope.project('project-a');
+
+      expect(
+        stance.autoAllows(requestOf('read'), scopedRules: rules, scope: scope),
+        isTrue,
+      );
+      expect(rules.revoke('read:project-a'), isTrue);
+      expect(
+        stance.decide(requestOf('read'), scopedRules: rules, scope: scope),
+        isA<PermissionEscalate>(),
+      );
+      expect(
+        stance.autoAllows(requestOf('read'), scopedRules: rules, scope: scope),
+        isFalse,
+      );
+    });
+
+    test('no blanket allow-all: empty store and narrow grants stay narrow', () {
+      final empty = ScopedPermissionRuleStore();
+      for (final kind in [
+        'read',
+        'edit',
+        'move',
+        'execute',
+        'delete',
+        'other',
+      ]) {
+        expect(
+          ChatPermissionPolicy.ask.autoAllows(
+            requestOf(kind),
+            scopedRules: empty,
+          ),
+          isFalse,
+          reason: 'ask must not invent an allow for $kind',
+        );
+      }
+      // A scoped edit grant does not turn workspaceEdits into YOLO:
+      // execute/delete/other still escalate even at a covered project.
+      final rules = ScopedPermissionRuleStore()
+        ..put(
+          allowRule(
+            'edits:project-a',
+            PermissionScope.project('project-a'),
+            const {PermissionKind.edit},
+          ),
+        );
+      final scope = PermissionScope.project('project-a');
+      for (final kind in ['execute', 'delete', 'other']) {
+        expect(
+          ChatPermissionPolicy.workspaceEdits.autoAllows(
+            requestOf(kind),
+            scopedRules: rules,
+            scope: scope,
+          ),
+          isFalse,
+          reason: 'scoped rules add an allow, never a blanket one ($kind)',
+        );
+      }
+    });
+
+    test('coreRequestOf carries the supplied scope, default global', () {
+      final core = ChatPermissionPolicy.ask.coreRequestOf(
+        requestOf('edit'),
+        scope: PermissionScope.task('project-a', 'room-1', 'task-42'),
+      );
+      expect(core.scope.project, 'project-a');
+      expect(core.scope.channel, 'room-1');
+      expect(core.scope.task, 'task-42');
+      expect(
+        ChatPermissionPolicy.ask.coreRequestOf(requestOf('edit')).scope,
+        PermissionScope.global,
+      );
+    });
   });
 }

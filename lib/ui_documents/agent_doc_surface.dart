@@ -223,14 +223,19 @@ class _AgentDocSurfaceState extends State<AgentDocSurface>
     }
     final resource = arguments['resource'] as String? ?? 'qwen';
     final snapshot = arguments['snapshotDir'] as String? ?? '';
-    if (!['qwen', 'deepseek', 'luna'].contains(resource)) {
+    // `harness` follows the declared primary cast; `deepseek` keeps its
+    // backward-compatible name but resolves the SAME palette model.
+    if (!['qwen', 'deepseek', 'luna', 'harness'].contains(resource)) {
       return {'ok': false, 'error': 'unknown_generation_resource'};
     }
     if (resource == 'qwen' && !File('$snapshot/config.json').existsSync()) {
       return {'ok': false, 'error': 'cached_qwen_snapshot_required'};
     }
-    if (resource == 'deepseek') {
-      final preflight = await ProductLocalPair.preflightCloud();
+    final hostedModel = arguments['model'] as String?;
+    if (resource == 'deepseek' || resource == 'harness') {
+      final preflight = await ProductLocalPair.preflightCloud(
+        model: hostedModel,
+      );
       if (preflight['ok'] != true) return preflight;
     }
     if (_controller.isRunning) {
@@ -258,6 +263,7 @@ class _AgentDocSurfaceState extends State<AgentDocSurface>
       snapshotDir: snapshot,
       resource: resource,
       routeWithLaya: arguments['routeWithLaya'] != false,
+      model: hostedModel,
     );
     final ready = await _syncConfigBeforeTurn();
     return {

@@ -118,6 +118,14 @@ const Map<String, String> kReasoningEffortTitles = <String, String>{
 String reasoningEffortTitle(final String wire) =>
     kReasoningEffortTitles[wire] ?? wire;
 
+/// Whether a declared provider-side model id names the zero-cost `:free`
+/// tier (e.g. `nvidia/nemotron-3.5-super-vl:free`). The suffix is a real
+/// tier fact — [brainModelLabel] keeps it on user surfaces — and the cloud
+/// budget mirror uses it so a free cast is never charged a phantom USD
+/// reservation. Mirrored here, host-import-free, like the lane families.
+bool isFreeModelId(final String modelId) =>
+    modelId.trim().endsWith(':free');
+
 /// The owner's four lane classes (2026-11-16): the product vocabulary
 /// the Models surface speaks — NOT the harness's wire names, and NOT
 /// the builtin-name mirror (which stays internal to resolve them).

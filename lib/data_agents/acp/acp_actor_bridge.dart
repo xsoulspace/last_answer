@@ -47,6 +47,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/foundation.dart' show ChangeNotifier, Listenable;
+import 'package:headless_core/headless_core.dart' show ChatPermissionPolicy;
 import 'package:lastanswer/data_agents/acp/acp_bridge_registry.dart';
 import 'package:lastanswer/data_agents/acp/acp_bridge_transport.dart';
 import 'package:lastanswer/data_agents/acp/acp_shot_session.dart';
@@ -56,6 +57,13 @@ import 'package:lastanswer/data_journal/realm_chat_service.dart';
 import 'package:lastanswer/data_journal/realm_world.dart';
 import 'package:lastanswer/data_journal/world_state_service.dart';
 import 'package:xsoulspace_agentic_harness/xsoulspace_agentic_harness.dart';
+import 'package:xsoulspace_permission_core/xsoulspace_permission_core.dart'
+    show
+        PermissionAllow,
+        PermissionKind,
+        PermissionRequest,
+        PermissionScope,
+        ScopedPermissionRuleStore;
 
 /// The bridge's lifecycle word (observability rows read it; the runtime
 /// underneath keeps its own status — this is the BRIDGE's seat).
@@ -72,6 +80,9 @@ final class AcpActorBridge implements AcpTurnWorker {
     this.threadId,
     this.world,
     this.hostDriven = false,
+    this.permissionPolicy = ChatPermissionPolicy.ask,
+    this.scopedPermissionRules,
+    this.permissionScope,
   });
 
   /// The actor's durable world identity. Beats are said under it.
@@ -99,6 +110,21 @@ final class AcpActorBridge implements AcpTurnWorker {
   /// The ACP session's cwd. A beat that names no workspace uses the
   /// actor's scratch directory, never the device's first project folder.
   final String workingDirectory;
+
+  /// The per-chat consent stance. Defaults to [ChatPermissionPolicy.ask]
+  /// so an unwired bridge keeps the reject-first behaviour byte-for-byte.
+  final ChatPermissionPolicy permissionPolicy;
+
+  /// Per-document durable grants/vetoes supplied from the app. Null = no
+  /// scoped rules: only [permissionPolicy] decides. A veto here dominates
+  /// even a `fullAccess` stance; revoking it restores the stance's answer.
+  final ScopedPermissionRuleStore? scopedPermissionRules;
+
+  /// Explicit project/channel/task path for this bridge's requests. Null =
+  /// derive from [workingDirectory] and the current room; an unknown
+  /// context stays [PermissionScope.global] (never a cross-project
+  /// wildcard). The app supplies an explicit scope when it knows one.
+  final PermissionScope? permissionScope;
 
   /// The actor's brain binding vocabulary: `acp:<agentId>` — neither a
   /// daemon `cast:` nor an in-app brain (the defer law stays honest).
@@ -690,6 +716,15 @@ final class AcpActorBridge implements AcpTurnWorker {
         );
   }
 
+  /// The scope this bridge's requests belong to. An explicit scope (supplied
+  /// by the app when it knows the document path) wins; otherwise the
+  /// workspace path + current room are the best available context. A room
+  /// without a project is normalized to [PermissionScope.global] by the
+  /// factory, so a child part never becomes a cross-project wildcard.
+  PermissionScope get _requestScope =>
+      permissionScope ??
+      PermissionScope(project: workingDirectory, channel: _claimThread);
+
   void _onPermissionRequest(final AcpBridgePermissionRequest request) {
     if (!_running) {
       // A stopped bridge rejects (reject-first law; the row would have
@@ -697,7 +732,29 @@ final class AcpActorBridge implements AcpTurnWorker {
       unawaited(request.answer(allow: false));
       return;
     }
-    final sessionId = 'acp-$actorId-${++_permissionSeq}';
+    // The smart-policy gate. Only a FINAL allow (a named scoped rule or
+    // the coarse stance) bypasses the consent surface. A veto
+    // (PermissionDeny) and an undecided request (PermissionEscalate) both
+    // fall through to the reject-first card below — deny-by-default stays
+    // at the surface, and a veto can never be overridden by a stance.
+    final seq = ++_permissionSeq;
+    final decision = permissionPolicy.decideCore(
+      PermissionRequest(
+        id: 'acp-bridge-$actorId-$seq',
+        title: request.title,
+        kind: PermissionKind.coerce(request.kind),
+        wireKindOverride: request.kind,
+        details: request.details,
+        origin: 'acp-session:$actorId',
+        scope: _requestScope,
+      ),
+      scopedRules: scopedPermissionRules,
+    );
+    if (decision is PermissionAllow) {
+      unawaited(request.answer(allow: true));
+      return;
+    }
+    final sessionId = 'acp-$actorId-$seq';
     _openPermissionIds.add(sessionId);
     final title = request.title.trim();
     AcpBridgeRegistry.addPermission(

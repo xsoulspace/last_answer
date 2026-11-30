@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:http/http.dart' as http;
+import 'package:lastanswer/data_journal/palette_lanes.dart';
 import 'package:xsoulspace_inference_core/xsoulspace_inference_core.dart';
 import 'package:xsoulspace_inference_openrouter/xsoulspace_inference_openrouter.dart';
 
@@ -38,7 +39,12 @@ final class ProductCloudBudget {
     'pending': pending,
     'unknown': unknown,
   };
-  double reserve(int bytes, int tokens) {
+  /// [free] is the harness palette's `:free` tier fact (see
+  /// [isFreeModelId]): a zero-cost cast reserves nothing, so an exhausted
+  /// USD limit or an unknown prior paid bill cannot block it. Key presence
+  /// and provider reachability are still checked upstream.
+  double reserve(int bytes, int tokens, {bool free = false}) {
+    if (free) return 0;
     // Token count cannot exceed UTF-8 bytes; margin covers protocol overhead.
     // Provider price ceilings are sent on the exact outgoing request below.
     final bound = (bytes + 4096) / 1e6 + tokens * 5 / 1e6;
@@ -65,7 +71,19 @@ final class ProductCloudBudget {
     return bound;
   }
 
-  void settle(double bound, double? cost) {
+  void settle(double bound, double? cost, {bool free = false}) {
+    if (free) {
+      // The provider's own `usage.cost` is logged verbatim (0 for a real
+      // :free tier) — never a phantom spend. A free call contributes no
+      // USD reservation and its silence cannot seal later paid admissions.
+      events.add({
+        'phase': 'cloud_billing',
+        'free': true,
+        'costUsd': cost,
+        ...summary,
+      });
+      return;
+    }
     pending = (pending - bound).clamp(0.0, double.infinity);
     if (cost == null || !cost.isFinite || cost < 0 || cost > bound) {
       unknown = true;
@@ -84,15 +102,25 @@ final class ProductCloudBudget {
 const double imagePriceCeilingUsd = 0.25;
 
 final class _BudgetWire extends http.BaseClient {
-  _BudgetWire(this.budget, {this.imageModel, http.Client? httpClient})
-    : inner = httpClient ?? http.Client();
+  _BudgetWire(
+    this.budget, {
+    required this.model,
+    this.imageModel,
+    http.Client? httpClient,
+  }) : inner = httpClient ?? http.Client();
   final ProductCloudBudget budget;
+
+  /// The chat model id this wire admits — configured by the caller (the
+  /// harness palette's declared primary cast by default), never hardcoded
+  /// at the billing seam.
+  final String model;
 
   /// The image model id the wire serves on the images lane, or null when
   /// this wire carries chat bodies only. The images body is detected by
   /// its own shape (a `prompt`, no `messages`).
   final String? imageModel;
   final http.Client inner;
+  bool get isFree => isFreeModelId(model);
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
     if (request is! http.Request) {
@@ -104,23 +132,33 @@ final class _BudgetWire extends http.BaseClient {
     if (isImageRequest) {
       return _sendImage(request, body);
     }
-    if (body['model'] != ProductCloudClient.model) {
+    if (body['model'] != model) {
       throw StateError('comparison_model_mismatch');
     }
     final tokens = body['max_tokens'];
     if (tokens is! int || tokens <= 0) {
       throw StateError('bounded_output_required');
     }
-    body['provider'] = {
-      'require_parameters': true,
-      'max_price': {'prompt': 1, 'completion': 5},
-    };
-    request.body = jsonEncode(body);
-    final bound = budget.reserve(request.bodyBytes.length, tokens);
+    // The `provider.max_price` guard is a PAID admission ceiling. A :free
+    // cast is admitted on its own tier: no invented reservation, no paid
+    // routing preference that could 403 an exhausted key.
+    if (!isFree) {
+      body['provider'] = {
+        'require_parameters': true,
+        'max_price': {'prompt': 1, 'completion': 5},
+      };
+      request.body = jsonEncode(body);
+    }
+    final bound = budget.reserve(
+      request.bodyBytes.length,
+      tokens,
+      free: isFree,
+    );
     final watch = Stopwatch()..start();
     budget.events.add({
       'phase': 'cloud_dispatch',
       'model': body['model'],
+      'free': isFree,
       'reservedUsd': bound,
     });
     try {
@@ -136,7 +174,11 @@ final class _BudgetWire extends http.BaseClient {
       });
       final usage = value['usage'];
       final cost = usage is Map ? usage['cost'] : null;
-      budget.settle(bound, cost is num ? cost.toDouble() : null);
+      budget.settle(
+        bound,
+        cost is num ? cost.toDouble() : null,
+        free: isFree,
+      );
       return http.StreamedResponse(
         Stream.value(bytes),
         response.statusCode,
@@ -213,10 +255,28 @@ final class _BudgetWire extends http.BaseClient {
 
 /// Cancellation is per request/actor, never a shared provider credential.
 final class ProductCloudClient implements CancellableInferenceClient {
-  ProductCloudClient({required this.apiKey, required this.budget});
+  ProductCloudClient({
+    required this.apiKey,
+    required this.budget,
+    this.model = fallbackModel,
+    this.httpClient,
+  });
   final String apiKey;
   final ProductCloudBudget budget;
-  static const model = 'deepseek/deepseek-v4.1-flash-1017';
+
+  /// The last-resort paid model when no harness palette cast is declared.
+  /// The cloud lane normally receives the palette's primary generative
+  /// model instead (see `ProductLocalPair.harnessPrimaryModel`).
+  static const fallbackModel = 'deepseek/deepseek-v4.1-flash-1017';
+
+  /// The provider-side model id sent on the wire. Configurable so the
+  /// harness palette's `:free` primary can replace the exhausted paid cast.
+  final String model;
+
+  /// Test seam only: an injected HTTP client for the no-network billing
+  /// tests. Production leaves it null and the wire owns its own client.
+  final http.Client? httpClient;
+  bool get isFree => isFreeModelId(model);
   final _active = <_BudgetWire>{};
   final _pending = <Future<InferenceResult<InferenceResponse>>>{};
   int _epoch = 0;
@@ -224,7 +284,8 @@ final class ProductCloudClient implements CancellableInferenceClient {
   @override
   String get id => model;
   @override
-  bool get isAvailable => !_closed && apiKey.isNotEmpty && !budget.unknown;
+  bool get isAvailable =>
+      !_closed && apiKey.isNotEmpty && (isFree || !budget.unknown);
   @override
   Set<InferenceTask> get supportedTasks => {
     InferenceTask.text,
@@ -250,7 +311,7 @@ final class ProductCloudClient implements CancellableInferenceClient {
         ),
       );
     }
-    final wire = _BudgetWire(budget);
+    final wire = _BudgetWire(budget, model: model, httpClient: httpClient);
     _active.add(wire);
     final client = OpenRouterInferenceClient(
       apiKey: apiKey,
@@ -347,6 +408,7 @@ final class ProductCloudImagesClient implements CancellableInferenceClient {
     }
     final wire = _BudgetWire(
       budget,
+      model: imageModel,
       imageModel: imageModel,
       httpClient: _httpClient,
     );

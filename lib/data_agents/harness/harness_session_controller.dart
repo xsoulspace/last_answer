@@ -15,6 +15,8 @@ import 'package:xsoulspace_agentic_host/xsoulspace_agentic_host.dart'
         CodingTextPhase,
         CodingTextUpdate,
         CodingVerificationStatus;
+import 'package:xsoulspace_permission_core/xsoulspace_permission_core.dart'
+    show PermissionAllow, PermissionScope, ScopedPermissionRuleStore;
 
 /// The UI-facing state over one [HarnessHost]: the workspace-aware session
 /// registry, streamed progress, pending permission round-trips, and
@@ -28,6 +30,9 @@ final class HarnessSessionController extends ChangeNotifier {
   HarnessSessionController({
     required HarnessHostConfig config,
     final ActorRoster? roster,
+    this.permissionPolicy = ChatPermissionPolicy.ask,
+    this.scopedPermissionRules,
+    this.permissionScope,
   }) : _config = config,
        roster = roster ?? ActorRoster(replicaId: 'device'),
        host = HarnessHost(config: config);
@@ -54,6 +59,23 @@ final class HarnessSessionController extends ChangeNotifier {
   /// identities shared by every session projection. Identity, not
   /// authority: joining with a profile grants nothing (ADR 0007 §3).
   final ActorRoster roster;
+
+  /// The per-chat consent stance. Defaults to [ChatPermissionPolicy.ask],
+  /// so an unwired controller keeps the reject-first round-trip unchanged.
+  final ChatPermissionPolicy permissionPolicy;
+
+  /// Per-document durable grants/vetoes supplied from the app. Null = no
+  /// scoped rules: only [permissionPolicy] decides. A veto dominates even
+  /// a `fullAccess` stance; revoking it restores the stance's answer.
+  final ScopedPermissionRuleStore? scopedPermissionRules;
+
+  /// Explicit project/channel/task path for these requests. Null = global
+  /// (only global rules apply) — an unknown scope never becomes a
+  /// cross-project wildcard. The app supplies one when it knows the doc.
+  final PermissionScope? permissionScope;
+
+  PermissionScope get _requestScope =>
+      permissionScope ?? PermissionScope.global;
 
   /// PLAN 9 — the user-message queue (ADR 0011): steps on the frontier,
   /// carried in the doc payload by the surface; the pump is [_flushQueue].
@@ -786,6 +808,18 @@ final class HarnessSessionController extends ChangeNotifier {
   }
 
   void _onPermissionRequest(final PendingPermission pending) {
+    // The smart-policy gate: ONLY a final allow (a named scoped rule or
+    // the coarse stance) answers without the human. A veto
+    // (PermissionDeny) and an undecided request (PermissionEscalate) both
+    // fall through to the reject-first consent surface below.
+    final decision = permissionPolicy.decideCore(
+      permissionPolicy.coreRequestOf(pending.request, scope: _requestScope),
+      scopedRules: scopedPermissionRules,
+    );
+    if (decision is PermissionAllow) {
+      pending.allow();
+      return;
+    }
     pendingPermission = pending;
     unawaited(
       pending.future.then((outcome) {

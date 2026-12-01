@@ -56,7 +56,8 @@ import 'package:lastanswer/ui_shell/status_edge.dart' show HealthDot;
 import 'package:xsoulspace_agentic_host/xsoulspace_agentic_host.dart'
     show detectTransport;
 import 'package:xsoulspace_inference_core/xsoulspace_inference_core.dart';
-import 'package:xsoulspace_inference_mlx_native/xsoulspace_inference_mlx_native.dart';
+import 'package:xsoulspace_inference_mlx_native/xsoulspace_inference_mlx_native.dart'
+    if (dart.library.js_interop) 'package:lastanswer/ui_chat/mlx_web_stub.dart';
 
 /// The transport vocabulary is CLOSED (the host parser's law): the
 /// form cycles these wire names, never a free string. A subscription

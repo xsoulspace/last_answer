@@ -55,7 +55,8 @@ import 'package:http/http.dart' as http;
 import 'package:lastanswer/data_journal/palette_lanes.dart';
 import 'package:lastanswer/ui_models/local_runtime_ledger.dart';
 import 'package:xsoulspace_inference_core/xsoulspace_inference_core.dart';
-import 'package:xsoulspace_inference_mlx_native/xsoulspace_inference_mlx_native.dart';
+import 'package:xsoulspace_inference_mlx_native/xsoulspace_inference_mlx_native.dart'
+    if (dart.library.js_interop) 'actor_brain_mlx_stub.dart';
 import 'package:xsoulspace_inference_openrouter/xsoulspace_inference_openrouter.dart';
 
 /// Chat brains are not greedy: the echo evidence pinned pure-argmax decode

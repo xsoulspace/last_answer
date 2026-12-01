@@ -33,7 +33,8 @@ library;
 
 import 'dart:math' as math;
 
-import 'package:xsoulspace_inference_mlx_native/xsoulspace_inference_mlx_native.dart';
+import 'package:xsoulspace_inference_mlx_native/xsoulspace_inference_mlx_native.dart'
+    if (dart.library.js_interop) 'package:lastanswer/ui_chat/mlx_web_stub.dart';
 
 /// The machine's pressure point, in MB — the shared post-load headroom
 /// every size-aware load must leave free (single-sourced from

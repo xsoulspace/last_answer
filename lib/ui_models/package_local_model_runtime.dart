@@ -8,7 +8,8 @@
 library;
 
 import 'package:lastanswer/ui_models/local_models_state.dart';
-import 'package:xsoulspace_inference_mlx_native/xsoulspace_inference_mlx_native.dart';
+import 'package:xsoulspace_inference_mlx_native/xsoulspace_inference_mlx_native.dart'
+    if (dart.library.js_interop) 'package:lastanswer/ui_chat/mlx_web_stub.dart';
 
 /// Maps a catalog entry to its resolved snapshot dir (the dfp
 /// `InstalledState` carries it) and forwards the memory verbs to

@@ -37,7 +37,8 @@ import 'dart:math' as math;
 import 'package:lastanswer/common_imports.dart';
 import 'package:lastanswer/ui_models/local_models_state.dart';
 import 'package:lastanswer/ui_models/memory_budget.dart';
-import 'package:xsoulspace_inference_mlx_native/xsoulspace_inference_mlx_native.dart';
+import 'package:xsoulspace_inference_mlx_native/xsoulspace_inference_mlx_native.dart'
+    if (dart.library.js_interop) 'package:lastanswer/ui_chat/mlx_web_stub.dart';
 
 /// One loaded model's bar segment data: the cast (the segment key and
 /// the tap-through identity), the display label (the legend), and the

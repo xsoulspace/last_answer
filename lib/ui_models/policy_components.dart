@@ -34,7 +34,8 @@ import 'package:lastanswer/ui_models/palette_candidate.dart';
 import 'package:lastanswer/ui_shell/shell_theme.dart';
 import 'package:lastanswer/ui_shell/status_edge.dart'
     show HealthDot, healthColor;
-import 'package:xsoulspace_inference_mlx_native/xsoulspace_inference_mlx_native.dart';
+import 'package:xsoulspace_inference_mlx_native/xsoulspace_inference_mlx_native.dart'
+    if (dart.library.js_interop) 'package:lastanswer/ui_chat/mlx_web_stub.dart';
 
 /// The behavior sentence of policy position [index] over the spoken
 /// [labels] (labels[index] is THIS row's name; labels[index - 1] the

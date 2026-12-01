@@ -30,7 +30,8 @@ import 'package:flutter/foundation.dart';
 import 'package:lastanswer/ui_models/local_runtime_ledger.dart';
 import 'package:lastanswer/ui_models/memory_budget.dart';
 import 'package:xsoulspace_inference_core/xsoulspace_inference_core.dart';
-import 'package:xsoulspace_inference_mlx_native/xsoulspace_inference_mlx_native.dart';
+import 'package:xsoulspace_inference_mlx_native/xsoulspace_inference_mlx_native.dart'
+    if (dart.library.js_interop) 'package:lastanswer/ui_chat/mlx_web_stub.dart';
 
 /// The installer seam (the package class is final by contract, so
 /// tests implement THIS and production adapts).

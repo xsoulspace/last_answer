@@ -676,7 +676,7 @@ Set<AgentCallEntry> agentMcpEntries() => {
       }
       try {
         final raw = parameters['allowWrites'];
-        final allowWrites = raw == true || raw == 'true';
+        final allowWrites = raw.toString() == 'true';
         final svc = SessionShareService(allowWrites: allowWrites);
         final session = await svc.start(
           sessionId: 'mcp-${DateTime.now().millisecondsSinceEpoch}',

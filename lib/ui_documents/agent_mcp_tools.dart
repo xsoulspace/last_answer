@@ -1,13 +1,22 @@
+import 'dart:io';
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:headless_core/headless_core.dart';
 import 'package:lastanswer/data_agents/product/product_agent_mcp_tools.dart';
 import 'package:lastanswer/data_journal/mesh/live_mesh_service.dart';
 import 'package:lastanswer/ui_documents/agent_doc_surface.dart';
+import 'package:lastanswer/data_agents/sharing/session_share_service.dart';
 import 'package:lastanswer/ui_settings/features/storage_backends_state.dart';
 import 'package:lastanswer/ui_shell/app_shell.dart';
 import 'package:mcp_toolkit/mcp_toolkit.dart';
 import 'package:xsoulspace_agentic_host/xsoulspace_agentic_host.dart';
+
+// Active remote share session (desktop only). Held at module scope so the
+// share_stop verb can reach it; the UI's ShareSessionSheet is the human
+// counterpart.
+ShareSession? _activeShareSession;
+SessionShareService? _activeShareService;
 
 /// ADR 0003 (Phase 3 core) — MCP/intent entries that let ANY agent (pi,
 /// opencode, another harness) inspect and drive the agent-doc surface
@@ -654,6 +663,77 @@ Set<AgentCallEntry> agentMcpEntries() => {
           'Returns the LAN endpoint and the pairing payload the peer '
           'pastes (mesh_pair). Requires dart:io (macOS/desktop, not '
           'web).',
+      inputSchema: ObjectSchema.fromMap(_emptySchema()),
+    ),
+  ),
+  mcpToolkitTool(
+    handler: (final parameters) async {
+      if (!Platform.isMacOS && !Platform.isLinux && !Platform.isWindows) {
+        return MCPCallResult(
+          message: 'remote sharing requires dart:io (desktop only)',
+          parameters: {'ok': false},
+        );
+      }
+      try {
+        final raw = parameters['allowWrites'];
+        final allowWrites = raw == true || raw == 'true';
+        final svc = SessionShareService(allowWrites: allowWrites);
+        final session = await svc.start(
+          sessionId: 'mcp-${DateTime.now().millisecondsSinceEpoch}',
+          snapshotProvider: () async => {
+            'docId': AgentDocSurface.debugState?.docId,
+            'title': 'shared',
+            'turns': 0,
+            'running': false,
+          },
+        );
+        _activeShareSession = session;
+        _activeShareService = svc;
+        return MCPCallResult(
+          message: 'shared at ${session.url}',
+          parameters: {'ok': true, 'url': session.url, 'token': session.token},
+        );
+      } on Object catch (error) {
+        return MCPCallResult(
+          message: 'share failed: $error',
+          parameters: {'ok': false},
+        );
+      }
+    },
+    definition: MCPToolDefinition(
+      name: 'share_remote',
+      description:
+          'Start a remote (OpenTunnel) share session for the current '
+          'document and return a public URL + token. Desktop only.',
+      inputSchema: ObjectSchema.fromMap({
+        'type': 'object',
+        'properties': {
+          'allowWrites': {'type': 'boolean'},
+        },
+      }),
+    ),
+  ),
+  mcpToolkitTool(
+    handler: (final parameters) async {
+      final session = _activeShareSession;
+      final svc = _activeShareService;
+      if (session == null || svc == null) {
+        return MCPCallResult(
+          message: 'no active share session',
+          parameters: {'ok': false},
+        );
+      }
+      await svc.stop(session);
+      _activeShareSession = null;
+      _activeShareService = null;
+      return MCPCallResult(
+        message: 'share stopped',
+        parameters: {'ok': true},
+      );
+    },
+    definition: MCPToolDefinition(
+      name: 'share_stop',
+      description: 'Stop the active remote share session.',
       inputSchema: ObjectSchema.fromMap(_emptySchema()),
     ),
   ),

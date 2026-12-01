@@ -3,7 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
-import 'package:dart_opentunnel/dart_opentunnel.dart';
+import 'package:dart_opentunnel/dart_opentunnel.dart'
+    if (dart.library.html) 'session_share_service_web_stub.dart';
 
 /// Minimal abstraction over the tunnel client so the service can be unit
 /// tested without the native OpenTunnel library.

@@ -117,22 +117,52 @@ Future<void> main(final List<String> args) async {
         },
       ),
       (
-        'guest-pair',
+        'share-remote',
         (final context) async {
           final vm = context.take<VmClient>('vm');
-          final code = context.take<String>('pairingCode');
-          final peer = await _verb(vm, 'mesh_pair', {'pairingCode': code});
-          if (peer['ok'] != true) throw StateError('mesh_pair: $peer');
-          row('PASS', 'guest-pair', 'peerId=${peer['peerId']}');
+          final out = await _verb(vm, 'share_remote', {'allowWrites': true});
+          if (out['ok'] != true) throw StateError('share_remote: $out');
+          final url = out['url'] as String?;
+          if (url == null || !url.startsWith('http')) throw StateError('bad url: $url');
+          context.bag['remoteUrl'] = url;
+          row('PASS', 'share-remote', 'url=$url');
         },
       ),
       (
-        'converge',
+        'probe-remote',
+        (final context) async {
+          final url = context.bag['remoteUrl']! as String;
+          // Probe /health (unauthenticated → 401, authenticated → 200).
+          final uri = Uri.parse(url);
+          final token = uri.queryParameters['token']!;
+          final base = url.split('?').first.replaceAll(RegExp(r'/$'), '');
+          final client = HttpClient();
+          try {
+            final r1 = await client.getUrl(Uri.parse('$base/health'));
+            final res1 = await r1.close();
+            if (res1.statusCode != 401) {
+              throw StateError('unauth probe expected 401 got ${res1.statusCode}');
+            }
+            await res1.drain<void>();
+            final r2 = await client.getUrl(Uri.parse('$base/health?token=$token'));
+            final res2 = await r2.close();
+            if (res2.statusCode != 200) {
+              throw StateError('auth probe expected 200 got ${res2.statusCode}');
+            }
+            await res2.drain<void>();
+            row('PASS', 'probe-remote', 'fence verified (401/200)');
+          } finally {
+            client.close();
+          }
+        },
+      ),
+      (
+        'share-stop',
         (final context) async {
           final vm = context.take<VmClient>('vm');
-          // Run a sync cycle to prove convergence.
-          await _verbSafe(vm, 'storage_mesh_sync');
-          row('PASS', 'converge', 'sync cycle ran');
+          final out = await _verb(vm, 'share_stop');
+          if (out['ok'] != true) throw StateError('share_stop: $out');
+          row('PASS', 'share-stop', 'teardown invoked');
         },
       ),
     ]);

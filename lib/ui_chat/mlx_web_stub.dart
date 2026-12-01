@@ -23,3 +23,21 @@ class MlxLoadGate {
   final int minFreeMegabytes;
   const MlxLoadGate({required this.minFreeMegabytes});
 }
+
+// Additional types used by last_answer UI (from MLX native / derived).
+class CachedQwen3Snapshot {
+  const CachedQwen3Snapshot();
+}
+
+class NativeLoraAttachment {
+  const NativeLoraAttachment();
+}
+
+class InstalledState {
+  const InstalledState();
+}
+
+class MemoryFacts {
+  const MemoryFacts();
+  static MemoryFacts? get current => null;
+}

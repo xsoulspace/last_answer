@@ -111,6 +111,7 @@ class _JoinSessionPageState extends State<JoinSessionPage> {
         child: Column(
           children: [
             TextField(
+              key: const Key('join.code'),
               controller: _codeController,
               decoration: const InputDecoration(
                 labelText: 'Paste code or URL',
@@ -122,11 +123,11 @@ class _JoinSessionPageState extends State<JoinSessionPage> {
             Row(
               children: [
                 Expanded(
-                  child: LaButton(onPressed: _busy ? null : _join, child: const Text('Join')),
+                  child: LaButton(key: const Key('join.submit'), onPressed: _busy ? null : _join, child: const Text('Join')),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: LaButton(onPressed: _busy ? null : _scan, child: const Text('Scan QR')),
+                  child: LaButton(key: const Key('join.scan'), onPressed: _busy ? null : _scan, child: const Text('Scan QR')),
                 ),
               ],
             ),

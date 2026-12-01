@@ -109,6 +109,7 @@ class _ShareSessionSheetState extends State<ShareSessionSheet> {
             children: [
               Expanded(
                 child: LaButton(
+                  key: const Key('share.wifi'),
                   onPressed: _busy ? null : _shareWifi,
                   child: const Text('Share over wifi'),
                 ),
@@ -116,6 +117,7 @@ class _ShareSessionSheetState extends State<ShareSessionSheet> {
               const SizedBox(width: 8),
               Expanded(
                 child: LaButton(
+                  key: const Key('share.remote'),
                   onPressed: _busy ? null : _shareRemote,
                   child: const Text('Share remotely'),
                 ),
@@ -124,6 +126,7 @@ class _ShareSessionSheetState extends State<ShareSessionSheet> {
           ),
           const SizedBox(height: 8),
           Row(
+            key: const Key('share.allowWrites'),
             children: [
               Checkbox(
                 value: _allowWrites,
@@ -138,14 +141,15 @@ class _ShareSessionSheetState extends State<ShareSessionSheet> {
             const SizedBox(height: 12),
             Text('Pairing code (scan on the other device):',
                 style: _monoStyle),
-            SelectableText(_wifiCode!, style: _monoStyle),
+            SelectableText(_wifiCode!, key: const Key('share.wifiCode'), style: _monoStyle),
           ],
           if (_remoteSession != null) ...[
             const SizedBox(height: 12),
             Text('Remote URL:', style: _monoStyle),
-            SelectableText(_remoteSession!.url, style: _monoStyle),
+            SelectableText(_remoteSession!.url, key: const Key('share.remoteUrl'), style: _monoStyle),
             const SizedBox(height: 8),
             LaButton(
+              key: const Key('share.stop'),
               onPressed: _stopRemote,
               child: const Text('Stop sharing'),
             ),

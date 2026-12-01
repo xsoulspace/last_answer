@@ -21,4 +21,6 @@ class NativeLoraAttachment {
 }
 
 List<CachedQwen3Snapshot> listCachedQwen3Snapshots() => const [];
+String? resolveQwen3SnapshotVariant(String variant, {String? hubRoot}) => null;
+String? resolveLfm2SnapshotDir(String? override) => null;
 String _qwen3VariantLabel(CachedQwen3Snapshot variant) => variant.variantId;

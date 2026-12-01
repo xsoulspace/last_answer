@@ -44,6 +44,8 @@ import 'package:headless_core/headless_core.dart' as hc;
 import 'package:headless_core/headless_core.dart';
 import 'package:lastanswer/common_imports.dart';
 import 'package:lastanswer/data_agents/acp/acp_actor_bridge.dart';
+import 'package:lastanswer/data_agents/permissions/permission_rule_store_holder.dart';
+import 'package:xsoulspace_permission_core/xsoulspace_permission_core.dart';
 import 'package:lastanswer/data_agents/acp/acp_bridge_registry.dart';
 import 'package:lastanswer/data_agents/acp/acp_bridge_transport.dart';
 import 'package:lastanswer/data_agents/acp/acp_provider.dart';
@@ -544,6 +546,9 @@ class _AppShellState extends State<AppShell> {
       ),
       world: world,
       hostDriven: true,
+      scopedPermissionRules: PermissionRuleStoreHolder.isInitialized
+          ? PermissionRuleStoreHolder.instance.store.store
+          : null,
     );
     bridge.arm();
     return bridge;

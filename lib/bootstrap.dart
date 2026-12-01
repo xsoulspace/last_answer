@@ -12,6 +12,7 @@ import 'package:lastanswer/mcp/storage_mcp_tools.dart';
 import 'package:lastanswer/store/bindings/noop.dart';
 import 'package:lastanswer/ui_browser/browser_mcp_tools.dart';
 import 'package:lastanswer/ui_chat/realm_chat_mcp_tools.dart';
+import 'package:lastanswer/data_agents/permissions/permission_rule_store_holder.dart';
 import 'package:lastanswer/ui_documents/agent_mcp_tools.dart';
 import 'package:lastanswer/ui_inspector/world_inspector_tools.dart';
 import 'package:lastanswer/ui_root/last_answer_app.dart';
@@ -79,6 +80,9 @@ Future<void> bootstrap({
     );
     return true;
   }(), 'agent-driven mcp entries (debug/profile only)');
+  // Load persisted scoped-permission rulings before the first doc opens
+  // so consent write-through has a durable home from the start.
+  await PermissionRuleStoreHolder.ensure();
   CrashReports.install();
   CrashReports.guard(() {
     runApp(LastAnswerApp(storeBinding: storeBinding));

@@ -1,0 +1,37 @@
+# Free-cast live document turn — verification
+
+Date: 2026-12-01
+
+## Unit-level verification (automated)
+
+- `test/data_agents/product_free_cast_test.dart`: 6/6 pass.
+  - `isFreeModelId` recognizes the `:free` suffix (incl. surrounding
+    whitespace).
+  - `ProductLocalPair.harnessPrimaryModel` resolves the palette's declared
+    primary generative cast (`openrouter_nemotron35vl`) to
+    `nvidia/nemotron-3.5-super-vl:free`.
+  - A free cast reserves 0 USD, logs the provider's own `usage.cost`
+    (0.0) verbatim, and never seals later paid admissions.
+  - A paid cast still refuses at a zero remaining budget.
+  - The configured model reaches the wire; the free path spends nothing;
+    the paid path sends the price guard and settles its cost.
+
+## Live turn (manual, not yet observed in this environment)
+
+To observe a live turn on the free cast:
+
+1. Ensure `~/.xsoulspace/config.json` (or the harness palette) declares
+   `openrouter_nemotron35vl` (`nvidia/nemotron-3.5-super-vl:free`) as the
+   primary generative cast (already configured per the 2026-11-30 receipt).
+2. Export `OPENROUTER_API_KEY` (exhausted paid balance is fine — the free
+   cast is not gated by USD).
+3. Run the app, open a document, open setup, choose resource `deepseek`
+   or `harness`, grant hosted consent for that doc/model/workspace.
+4. Submit a task sentence. Expect: turn completes, tool calls fold, verdict
+   recorded, billing event `free: true, costUsd: 0`.
+
+## Non-claims
+
+- No live turn was observed in this automated pass; the free-cast path is
+  covered by unit tests only. Mesh/remote sharing UI (Stream A) and
+  scoped-rule persistence (Stream B) are implemented and analyzed clean.

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:headless_core/headless_core.dart';
+import 'package:xsoulspace_permission_core/xsoulspace_permission_core.dart';
 import 'package:lastanswer/common_imports.dart';
 import 'package:lastanswer/data_agents/acp/acp_bridge_registry.dart';
 import 'package:lastanswer/data_agents/acp/acp_provider.dart';
@@ -10,6 +11,8 @@ import 'package:lastanswer/data_agents/config/device_decision_routes.dart';
 import 'package:lastanswer/data_agents/config/provider_configuration.dart';
 import 'package:lastanswer/data_agents/harness/harness_host.dart';
 import 'package:lastanswer/data_agents/harness/harness_session_controller.dart';
+import 'package:lastanswer/data_agents/permissions/permission_rule_store_holder.dart';
+import 'package:lastanswer/ui_sharing/share_session_sheet.dart';
 import 'package:lastanswer/data_agents/harness/turn_queue.dart';
 import 'package:lastanswer/data_agents/product/native_evidence_details.dart';
 import 'package:lastanswer/data_agents/product/product_coding_change_view.dart';
@@ -174,7 +177,15 @@ class _AgentDocSurfaceState extends State<AgentDocSurface>
     implements AgentDocProductHandle, DocTurnRunner {
   late ProjectModelDoc _doc = widget.doc;
   late final HarnessSessionController _controller =
-      widget.controller ?? HarnessSessionController(config: _configFor(_doc));
+      widget.controller ??
+      HarnessSessionController(
+        config: _configFor(_doc),
+        scopedPermissionRules:
+            PermissionRuleStoreHolder.isInitialized
+                ? PermissionRuleStoreHolder.instance.store.store
+                : null,
+        permissionScope: PermissionScope.project(_doc.id.value),
+      );
   late final bool _ownsController = widget.controller == null;
   late final ProviderConfigurationStore _providerConfiguration =
       widget.providerConfiguration ?? ProviderConfigurationStore();
@@ -462,6 +473,25 @@ class _AgentDocSurfaceState extends State<AgentDocSurface>
       command: choice.command,
       args: choice.arguments,
       env: env.isEmpty ? null : env,
+    );
+  }
+
+  Future<void> _openShareSheet(BuildContext context) async {
+    final controller = _controller;
+    final doc = _doc;
+    final hostAllowsWrites = controller.permissionPolicy != ChatPermissionPolicy.ask;
+    await showLaSheet<void>(
+      context: context,
+      builder: (ctx) => ShareSessionSheet(
+        sessionId: doc.id.value,
+        snapshotProvider: () async => {
+          'docId': doc.id.value,
+          'title': doc.title,
+          'turns': controller.current?.turns.length ?? 0,
+          'running': controller.isRunning,
+        },
+        hostAllowsWrites: hostAllowsWrites,
+      ),
     );
   }
 
@@ -1813,6 +1843,7 @@ class _AgentDocSurfaceState extends State<AgentDocSurface>
                         setState(() => _profileOpen = !_profileOpen),
                     onOpenSetup: () => setState(() => _setupPinned = true),
                     onCancel: controller.cancelCurrent,
+                    onShare: () => _openShareSheet(context),
                   ),
                   if (controller.error != null)
                     _Banner(
@@ -2020,6 +2051,7 @@ class _StatusRule extends StatelessWidget {
     required this.onToggleProfile,
     required this.onOpenSetup,
     required this.onCancel,
+    this.onShare,
   });
 
   final String backend;
@@ -2038,6 +2070,7 @@ class _StatusRule extends StatelessWidget {
   final VoidCallback onToggleProfile;
   final VoidCallback onOpenSetup;
   final VoidCallback onCancel;
+  final VoidCallback? onShare;
 
   @override
   Widget build(final BuildContext context) {
@@ -2085,6 +2118,15 @@ class _StatusRule extends StatelessWidget {
                   ),
                 ),
               ),
+              if (onShare != null)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: _TextToggle(
+                    label: 'SHARE',
+                    active: false,
+                    onTap: onShare!,
+                  ),
+                ),
               const Spacer(),
               if (running)
                 Padding(
@@ -3393,6 +3435,24 @@ class _PendingPermission extends StatelessWidget {
               size: LaButtonSize.sm,
               onPressed: () => controller.answerPermission(allow: true),
               child: Text('[allow]', style: _mono(theme)),
+            ),
+            const SizedBox(width: 6),
+            LaButton(
+              key: const Key('coding_agent.permission.rejectAlways'),
+              variant: LaButtonVariant.ghost,
+              size: LaButtonSize.sm,
+              onPressed: () =>
+                  controller.answerPermissionAndRemember(allow: false),
+              child: Text('[deny always]', style: _mono(theme)),
+            ),
+            const SizedBox(width: 6),
+            LaButton(
+              key: const Key('coding_agent.permission.allowAlways'),
+              variant: LaButtonVariant.ghost,
+              size: LaButtonSize.sm,
+              onPressed: () =>
+                  controller.answerPermissionAndRemember(allow: true),
+              child: Text('[allow always]', style: _mono(theme)),
             ),
           ],
         ),

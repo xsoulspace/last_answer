@@ -206,6 +206,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
             keywords: const ['export', 'import', 'file', 'clipboard'],
             child: const ProjectsExportImportButtons(),
           ),
+          SettingsEntry.block(
+            keyName: 'permissionRules',
+            title: 'Permission rulings',
+            keywords: const ['permission', 'consent', 'revoke', 'rule'],
+            child: const PermissionRulesPanel(),
+          ),
         ],
       ),
       SettingsSection(

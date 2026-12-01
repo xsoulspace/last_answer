@@ -16,7 +16,13 @@ import 'package:xsoulspace_agentic_host/xsoulspace_agentic_host.dart'
         CodingTextUpdate,
         CodingVerificationStatus;
 import 'package:xsoulspace_permission_core/xsoulspace_permission_core.dart'
-    show PermissionAllow, PermissionScope, ScopedPermissionRuleStore;
+    show
+        PermissionAllow,
+        PermissionGrantScope,
+        PermissionRuleEffect,
+        PermissionScope,
+        ScopedPermissionRule,
+        ScopedPermissionRuleStore;
 
 /// The UI-facing state over one [HarnessHost]: the workspace-aware session
 /// registry, streamed progress, pending permission round-trips, and
@@ -614,6 +620,34 @@ final class HarnessSessionController extends ChangeNotifier {
   /// future completes when the answer op folds back (immediately for a
   /// locally-issued answer; with the next sync for a peer's). OFF (or not
   /// announced): the direct local round-trip, byte-for-byte unchanged.
+  /// Like [answerPermission], but also records a durable scoped rule so the
+  /// same class of request is answered automatically next time (write-
+  /// through from the consent surface). [allow] true → allow rule; false →
+  /// veto. Scope comes from [permissionScope] (project by default).
+  void answerPermissionAndRemember({required final bool allow}) {
+    final pending = pendingPermission;
+    final rule = pending == null || scopedPermissionRules == null
+        ? null
+        : ScopedPermissionRule(
+            id: 'rule-${DateTime.now().microsecondsSinceEpoch}',
+            scope: _requestScope,
+            kinds: {permissionPolicy.coreRequestOf(pending.request, scope: _requestScope).kind},
+            effect: allow
+                ? PermissionRuleEffect.allow
+                : PermissionRuleEffect.deny,
+            allowScope: PermissionGrantScope.always,
+            reason: allow ? null : 'vetoed by user',
+          );
+    if (rule != null) {
+      if (allow) {
+        scopedPermissionRules!.put(rule);
+      } else {
+        scopedPermissionRules!.veto(rule);
+      }
+    }
+    answerPermission(allow: allow);
+  }
+
   void answerPermission({required final bool allow}) {
     final pending = pendingPermission;
     pendingPermission = null;

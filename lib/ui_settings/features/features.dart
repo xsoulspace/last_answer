@@ -5,6 +5,7 @@ export 'github_sync_state.dart';
 export 'locale_switcher_button.dart';
 export 'mesh_qr_scan_page.dart';
 export 'mesh_sync_panel.dart';
+export 'permission_rules_panel.dart';
 export 'projects_export_import_buttons.dart';
 export 'storage_backends_button.dart';
 export 'storage_backends_state.dart';

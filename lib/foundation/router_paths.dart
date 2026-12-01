@@ -16,4 +16,5 @@ class ScreenPaths {
       '$home/n/${noteId.value}';
   static String doc({required final ProjectModelId docId}) =>
       '$home/d/${docId.value}';
+  static const join = '$home/join';
 }

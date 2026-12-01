@@ -3,6 +3,7 @@ import 'package:lastanswer/app_scaffold.dart';
 import 'package:lastanswer/common_imports.dart';
 import 'package:lastanswer/ui_documents/project_route.dart';
 import 'package:lastanswer/ui_documents/project_view.dart';
+import 'package:lastanswer/ui_sharing/join_session_page.dart';
 import 'package:lastanswer/data_journal/realm_chat_service.dart';
 import 'package:lastanswer/data_journal/world_state_service.dart';
 import 'package:lastanswer/ui_inspector/app_world_trace_source.dart';
@@ -48,6 +49,12 @@ final appRouter = GoRouter(
                 projectId: state.pathParameters['docId']!,
                 projectType: ProjectTypes.doc,
                 builder: (_, project) => ProjectView(project: project),
+              ),
+            ),
+            AppRoute(
+              '/home/join',
+              (final state) => JoinSessionPage(
+                initialUrl: state.uri.queryParameters['url'],
               ),
             ),
             AppRoute(ScreenPaths.changelog, (final _) => const ProjectView()),

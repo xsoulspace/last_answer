@@ -157,6 +157,10 @@ dependencies:
   # oka_core supplies the OKA_STORE define the boot check verifies against.
   xsoulspace_permission_core:
     path: ../dart_flutter_packages/pkgs/xsoulspace_permission_core
+  # Session sharing over the OpenTunnel blind-TLS tunnel (Dart native
+  # assets: no CLI needed on the user's machine; see ~/xs/dart_opentunnel).
+  dart_opentunnel:
+    path: ../../dart_opentunnel
   # The on-device supervisor read surface (oka ADR-0041 §6): declared
   # automations + this device's records, one status view. resource_composition
   # is already overridden below to the same local checkout. Hosted 0.9.1
